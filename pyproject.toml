@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aetherion"
+version = "0.0.1"
+license = "GPL-3.0-or-later"
+authors = [
+  { name="Animesh Varma", email="202616449+Animesh-Varma@users.noreply.github.com" },
+]
+description = "Python SDK for the Aetherion Android Instagram Automation Framework"
+readme = "README.md"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aetherion_sdk"]
+
+[project.urls]
+"Homepage" = "https://github.com/Animesh-varma/Aetherion-SDK"
+"Bug Tracker" = "https://github.com/Animesh-varma/Aetherion-SDK/issues"

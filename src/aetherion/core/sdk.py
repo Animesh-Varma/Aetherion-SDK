@@ -1,0 +1,40 @@
+from typing import Any, Dict, Optional
+from aetherion.core.transport import BaseTransport, MockTransport
+from aetherion.core.contract import build_action_request
+from aetherion.ui.builder import UIBuilder
+from aetherion.modules.notes import NotesModule
+from aetherion.modules.feed import FeedModule
+
+class AetherionSDK:
+    def __init__(self, mock_mode: bool = False, transport: Optional[BaseTransport] = None):
+        """
+        Initializes the Aetherion SDK.
+        :param mock_mode: If True, prints JSON to console instead of communicating with Android.
+        """
+        self.mock_mode = mock_mode
+        self.transport = transport or (MockTransport() if mock_mode else MockTransport())
+
+        # Attach API Modules
+        self.notes = NotesModule(self)
+        self.feed = FeedModule(self)
+
+    def register_ui(self, ui_builder: UIBuilder):
+        """Registers the UI Schema. In Mock Mode, prints the controls to the console."""
+        if self.mock_mode:
+            print(f"\n[Aetherion Mock UI] Emulating Android UI for: {ui_builder.title}")
+            print(f"Description: {ui_builder.description}")
+            print("Available User Controls:")
+            for key, field in ui_builder.settings.items():
+                default_val = getattr(field, 'default', 'N/A')
+                print(f"  - {key} [{field.field_type.upper()}]: {field.label} (Default: {default_val})")
+
+    def _execute(self, action: str, priority: str = "STANDARD", **kwargs) -> Dict[str, Any]:
+        """
+        Internal method used by all SDK modules to send commands to Kotlin.
+        """
+        request = build_action_request(
+            action=action,
+            payload=kwargs,
+            priority=priority
+        )
+        return self.transport.send(request)
