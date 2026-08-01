@@ -1,4 +1,4 @@
 class BaseModule:
-    """Base class for all API modules. Gives them access to the parent SDK."""
+    """Base class for all API modules. Provides access to the parent SDK."""
     def __init__(self, sdk):
-        self._sdk = sdk  # Reference to the main AetherionSDK instance
+        self._sdk = sdk

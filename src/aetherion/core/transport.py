@@ -33,6 +33,10 @@ class MockTransport(BaseTransport):
             print(f"   -> Note set to: '{payload.get('text')}' (Color: {payload.get('color')})")
         elif action == "feed.scroll":
             print(f"   -> Scrolling feed by {payload.get('amount')} posts.")
+        elif action.startswith("post.comment"):
+            print(f"   -> Comment Action: {action.split('.')[-1].upper()} on {payload.get('comment_id', 'post')}")
+        elif action == "profile.follow":
+            print(f"   -> Following user: {payload.get('username')}")
         else:
             print(f"   -> Payload: {payload}")
 

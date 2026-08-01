@@ -2,8 +2,13 @@ from typing import Any, Dict, Optional
 from aetherion.core.transport import BaseTransport, MockTransport
 from aetherion.core.contract import build_action_request
 from aetherion.ui.builder import UIBuilder
+
 from aetherion.modules.notes import NotesModule
 from aetherion.modules.feed import FeedModule
+from aetherion.modules.posts import PostsModule
+from aetherion.modules.stories import StoriesModule
+from aetherion.modules.highlights import HighlightsModule
+from aetherion.modules.profile import ProfileModule
 
 class AetherionSDK:
     def __init__(self, mock_mode: bool = False, transport: Optional[BaseTransport] = None):
@@ -17,6 +22,10 @@ class AetherionSDK:
         # Attach API Modules
         self.notes = NotesModule(self)
         self.feed = FeedModule(self)
+        self.posts = PostsModule(self)
+        self.stories = StoriesModule(self)
+        self.highlights = HighlightsModule(self)
+        self.profile = ProfileModule(self)
 
     def register_ui(self, ui_builder: UIBuilder):
         """Registers the UI Schema. In Mock Mode, prints the controls to the console."""
