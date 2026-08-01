@@ -20,38 +20,62 @@ class EventDispatcher:
 
     # --- Notification Decorators ---
     @property
-    def on_dm_received(self): return self._register("dm_received")
+    def on_dm_received(self):
+        return self._register("dm_received")
 
     @property
-    def on_story_mention(self): return self._register("story_mention")
+    def on_story_mention(self):
+        return self._register("story_mention")
 
     @property
-    def on_comment_mention(self): return self._register("comment_mention")
+    def on_comment_mention(self):
+        return self._register("comment_mention")
 
     @property
-    def on_post_mention(self): return self._register("post_mention")
+    def on_post_mention(self):
+        return self._register("post_mention")
 
     @property
-    def on_live_mention(self): return self._register("live_mention")
+    def on_live_mention(self):
+        return self._register("live_mention")
 
     @property
-    def on_story_upload(self): return self._register("story_upload")
+    def on_story_upload(self):
+        return self._register("story_upload")
 
     @property
-    def on_post_upload(self): return self._register("post_upload")
+    def on_post_upload(self):
+        return self._register("post_upload")
 
     @property
-    def on_follower_gained(self): return self._register("follower_gained")
+    def on_follower_gained(self):
+        return self._register("follower_gained")
 
     @property
-    def on_like_received(self): return self._register("like_received")
+    def on_like_received(self):
+        return self._register("like_received")
 
     @property
-    def on_msg_request(self): return self._register("msg_request")
+    def on_msg_request(self):
+        return self._register("msg_request")
 
     # --- Plugin Intents & Exceptions ---
     @property
-    def on_plugin_intent(self): return self._register("plugin_intent")
+    def on_plugin_intent(self):
+        return self._register("plugin_intent")
 
     @property
-    def on_exception(self): return self._register("exception_received")
+    def on_exception(self):
+        return self._register("exception_received")
+
+    # --- Developer Testing ---
+    def mock_incoming_event(self, event_name: str, payload: Dict):
+        """
+        Allows simulation of incoming Android events locally to test plugins
+        """
+        print(f"\n[Aetherion Event Sim] Simulating incoming: {event_name}")
+        if event_name in self._listeners:
+            for listener in self._listeners[event_name]:
+                listener(payload)
+        else:
+            print(f"  -> No listeners registered for {event_name}")
