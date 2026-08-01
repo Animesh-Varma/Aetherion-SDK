@@ -3,52 +3,52 @@ from .base import BaseModule
 
 class DMModule(BaseModule):
     def set_theme(self, thread_id: str, theme_name: str):
-        return self._sdk._execute(action="dm.set_theme", thread_id=thread_id, theme_name=theme_name)
+        return self._sdk.execute_action(action="dm.set_theme", thread_id=thread_id, theme_name=theme_name)
 
     def draw(self, thread_id: str, drawing_data: str):
-        return self._sdk._execute(action="dm.draw", thread_id=thread_id, drawing_data=drawing_data)
+        return self._sdk.execute_action(action="dm.draw", thread_id=thread_id, drawing_data=drawing_data)
 
     def parse_messages(self, thread_id: str, chunk_size: int = 20, offset: int = 0):
-        return self._sdk._execute(action="dm.parse_messages", thread_id=thread_id, chunk_size=chunk_size, offset=offset)
+        return self._sdk.execute_action(action="dm.parse_messages", thread_id=thread_id, chunk_size=chunk_size, offset=offset)
 
     def send_message(self, thread_id: str, text: str, chunk_msg: bool = False):
-        return self._sdk._execute(action="dm.send_message", thread_id=thread_id, text=text, chunk_msg=chunk_msg)
+        return self._sdk.execute_action(action="dm.send_message", thread_id=thread_id, text=text, chunk_msg=chunk_msg)
 
     def mark_seen(self, thread_id: str, message_id: Optional[str] = None):
-        return self._sdk._execute(action="dm.mark_seen", thread_id=thread_id, message_id=message_id)
+        return self._sdk.execute_action(action="dm.mark_seen", thread_id=thread_id, message_id=message_id)
 
     def simulate_typing(self, thread_id: str, is_typing: bool):
-        return self._sdk._execute(action="dm.simulate_typing", thread_id=thread_id, is_typing=is_typing)
+        return self._sdk.execute_action(action="dm.simulate_typing", thread_id=thread_id, is_typing=is_typing)
 
     def unsend_message(self, thread_id: str, message_id: str):
-        return self._sdk._execute(action="dm.unsend_message", thread_id=thread_id, message_id=message_id)
+        return self._sdk.execute_action(action="dm.unsend_message", thread_id=thread_id, message_id=message_id)
 
     def react(self, thread_id: str, message_id: str, reaction: str):
-        return self._sdk._execute(action="dm.react", thread_id=thread_id, message_id=message_id, reaction=reaction)
+        return self._sdk.execute_action(action="dm.react", thread_id=thread_id, message_id=message_id, reaction=reaction)
 
     def remove_reaction(self, thread_id: str, message_id: str):
-        return self._sdk._execute(action="dm.remove_reaction", thread_id=thread_id, message_id=message_id)
+        return self._sdk.execute_action(action="dm.remove_reaction", thread_id=thread_id, message_id=message_id)
 
     def send_media(self, thread_id: str, media_path: str, media_type: str):
-        return self._sdk._execute(action="dm.send_media", thread_id=thread_id, media_path=media_path, media_type=media_type)
+        return self._sdk.execute_action(action="dm.send_media", thread_id=thread_id, media_path=media_path, media_type=media_type)
 
     def parse_media(self, thread_id: str, message_id: str):
-        return self._sdk._execute(action="dm.parse_media", thread_id=thread_id, message_id=message_id)
+        return self._sdk.execute_action(action="dm.parse_media", thread_id=thread_id, message_id=message_id)
 
     def stage_media(self, media_path: str):
-        return self._sdk._execute(action="dm.stage_media", media_path=media_path)
+        return self._sdk.execute_action(action="dm.stage_media", media_path=media_path)
 
     def send_sticker(self, thread_id: str, sticker_id: str):
-        return self._sdk._execute(action="dm.send_sticker", thread_id=thread_id, sticker_id=sticker_id)
+        return self._sdk.execute_action(action="dm.send_sticker", thread_id=thread_id, sticker_id=sticker_id)
 
     def react_sticker(self, thread_id: str, message_id: str, sticker_id: str):
-        return self._sdk._execute(action="dm.react_sticker", thread_id=thread_id, message_id=message_id, sticker_id=sticker_id)
+        return self._sdk.execute_action(action="dm.react_sticker", thread_id=thread_id, message_id=message_id, sticker_id=sticker_id)
 
     def reply_to(self, thread_id: str, message_id: str, text: str):
-        return self._sdk._execute(action="dm.reply_to", thread_id=thread_id, message_id=message_id, text=text)
+        return self._sdk.execute_action(action="dm.reply_to", thread_id=thread_id, message_id=message_id, text=text)
 
     def accept_request(self, thread_id: str):
-        return self._sdk._execute(action="dm.accept_request", thread_id=thread_id)
+        return self._sdk.execute_action(action="dm.accept_request", thread_id=thread_id)
 
     def reject_request(self, thread_id: str):
-        return self._sdk._execute(action="dm.reject_request", thread_id=thread_id)
+        return self._sdk.execute_action(action="dm.reject_request", thread_id=thread_id)

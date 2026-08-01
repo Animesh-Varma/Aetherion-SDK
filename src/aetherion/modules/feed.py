@@ -3,12 +3,12 @@ from .base import BaseModule
 class FeedModule(BaseModule):
     def scroll(self, amount: int = 1):
         """Scrolls the main feed down by 'amount' posts."""
-        return self._sdk._execute(action="feed.scroll", amount=amount)
+        return self._sdk.execute_action(action="feed.scroll", amount=amount)
 
     def mark_interested(self, post_id: str, is_interested: bool = True):
         """Marks a post as interested or not interested."""
-        return self._sdk._execute(action="feed.interested", post_id=post_id, is_interested=is_interested)
+        return self._sdk.execute_action(action="feed.interested", post_id=post_id, is_interested=is_interested)
 
     def save(self, post_id: str, collection_id: str = None):
         """Saves a post, optionally to a specific collection."""
-        return self._sdk._execute(action="feed.save", post_id=post_id, collection_id=collection_id)
+        return self._sdk.execute_action(action="feed.save", post_id=post_id, collection_id=collection_id)

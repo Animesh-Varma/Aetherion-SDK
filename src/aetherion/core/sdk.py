@@ -57,7 +57,7 @@ class AetherionSDK:
                 default_val = getattr(field, 'default', 'N/A')
                 print(f"  - {key} [{field.field_type.upper()}]: {field.label} (Default: {default_val})")
 
-    def _execute(self, action: str, priority: str = "STANDARD", **kwargs) -> Dict[str, Any]:
+    def execute_action(self, action: str, priority: str = "STANDARD", **kwargs) -> Dict[str, Any]:
         """
         Internal method used by all SDK modules to send commands to Kotlin.
         """
