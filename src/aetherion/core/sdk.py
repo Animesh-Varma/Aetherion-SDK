@@ -9,6 +9,10 @@ from aetherion.modules.posts import PostsModule
 from aetherion.modules.stories import StoriesModule
 from aetherion.modules.highlights import HighlightsModule
 from aetherion.modules.profile import ProfileModule
+from aetherion.modules.dm import DMModule
+from aetherion.modules.groups import GroupsModule
+from aetherion.modules.suggested_users import SuggestedUsersModule
+from aetherion.modules.info import InfoModule
 
 class AetherionSDK:
     def __init__(self, mock_mode: bool = False, transport: Optional[BaseTransport] = None):
@@ -26,6 +30,10 @@ class AetherionSDK:
         self.stories = StoriesModule(self)
         self.highlights = HighlightsModule(self)
         self.profile = ProfileModule(self)
+        self.dm = DMModule(self)
+        self.groups = GroupsModule(self)
+        self.suggested_users = SuggestedUsersModule(self)
+        self.info = InfoModule(self)
 
     def register_ui(self, ui_builder: UIBuilder):
         """Registers the UI Schema. In Mock Mode, prints the controls to the console."""

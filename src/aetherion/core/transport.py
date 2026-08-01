@@ -37,6 +37,10 @@ class MockTransport(BaseTransport):
             print(f"   -> Comment Action: {action.split('.')[-1].upper()} on {payload.get('comment_id', 'post')}")
         elif action == "profile.follow":
             print(f"   -> Following user: {payload.get('username')}")
+        elif action == "dm.send_message":
+            print(f"   -> DM to {payload.get('thread_id')}: '{payload.get('text')}'")
+        elif action == "group.create":
+            print(f"   -> Creating group with: {payload.get('usernames')}")
         else:
             print(f"   -> Payload: {payload}")
 
