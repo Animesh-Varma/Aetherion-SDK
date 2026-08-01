@@ -3,13 +3,26 @@ from aetherion import AetherionSDK as ATSDK
 
 
 def test_module_initialization():
-    """Ensure all modules are correctly attached to the SDK."""
+    """Ensure absolutely all modules are correctly attached to the SDK."""
     sdk = ATSDK(mock_mode=True)
+
+    assert hasattr(sdk, "notes")
+    assert hasattr(sdk, "feed")
     assert hasattr(sdk, "posts")
+    assert hasattr(sdk.posts, "comments")
+    assert hasattr(sdk, "stories")
+    assert hasattr(sdk, "highlights")
+    assert hasattr(sdk, "profile")
+
     assert hasattr(sdk, "dm")
     assert hasattr(sdk, "groups")
+    assert hasattr(sdk, "suggested_users")
     assert hasattr(sdk, "info")
+
     assert hasattr(sdk, "account")
+    assert hasattr(sdk, "data")
+    assert hasattr(sdk, "search")
+    assert hasattr(sdk, "live")
     assert hasattr(sdk, "misc")
     assert hasattr(sdk, "events")
 

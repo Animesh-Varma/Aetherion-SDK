@@ -26,7 +26,7 @@ def test_sdk_execute(capsys):
     # Instantiate using the alias
     sdk = ATSDK(mock_mode=True)
 
-    response = sdk._execute(
+    response = sdk.execute_action(
         action="dm.send",
         text="Hello!",
         thread_id="12345"
