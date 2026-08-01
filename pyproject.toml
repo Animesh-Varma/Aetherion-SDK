@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "aetherion"
+name = "aetherion-sdk"
 version = "0.0.1"
 license = "GPL-3.0-or-later"
 authors = [
@@ -14,15 +14,17 @@ readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
 ]
-dependencies = [
-
-]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/aetherion_sdk"]
+dependencies = []
 
 [project.urls]
 "Homepage" = "https://github.com/Animesh-varma/Aetherion-SDK"
 "Bug Tracker" = "https://github.com/Animesh-varma/Aetherion-SDK/issues"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aetherion"]
