@@ -9,6 +9,9 @@ def test_module_initialization():
     assert hasattr(sdk, "dm")
     assert hasattr(sdk, "groups")
     assert hasattr(sdk, "info")
+    assert hasattr(sdk, "account")
+    assert hasattr(sdk, "misc")
+    assert hasattr(sdk, "events")
 
 
 def test_module_execution():
@@ -30,3 +33,24 @@ def test_module_execution():
     # Test nested modules (Posts -> Comments)
     comment_res = sdk.posts.comments.like(comment_id="comment_456")
     assert comment_res["status"] == "SUCCESS"
+
+    # Test Account local flag
+    flag_res = sdk.account.flag_local(reason="Suspicious bot activity")
+    assert flag_res["status"] == "SUCCESS"
+
+
+def test_event_dispatcher():
+    """Test that the event decorator system registers functions correctly."""
+    sdk = ATSDK(mock_mode=True)
+
+    @sdk.events.on_dm_received
+    def my_dm_handler(event_data):
+        pass
+
+    @sdk.events.on_story_mention
+    def my_story_handler(event_data):
+        pass
+
+    assert "dm_received" in sdk.events._listeners
+    assert len(sdk.events._listeners["dm_received"]) == 1
+    assert "story_mention" in sdk.events._listeners

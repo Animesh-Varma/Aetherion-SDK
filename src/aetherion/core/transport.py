@@ -41,6 +41,10 @@ class MockTransport(BaseTransport):
             print(f"   -> DM to {payload.get('thread_id')}: '{payload.get('text')}'")
         elif action == "group.create":
             print(f"   -> Creating group with: {payload.get('usernames')}")
+        elif action == "misc.log_info":
+            print(f"   -> [INFO] {payload.get('message')}")
+        elif action == "account.flag_local":
+            print(f"   -> [FLAG] {payload.get('reason')}")
         else:
             print(f"   -> Payload: {payload}")
 

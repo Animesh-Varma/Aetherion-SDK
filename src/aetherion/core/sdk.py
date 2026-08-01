@@ -1,6 +1,7 @@
 from typing import Any, Dict, Optional
 from aetherion.core.transport import BaseTransport, MockTransport
 from aetherion.core.contract import build_action_request
+from aetherion.core.events import EventDispatcher
 from aetherion.ui.builder import UIBuilder
 
 from aetherion.modules.notes import NotesModule
@@ -13,6 +14,11 @@ from aetherion.modules.dm import DMModule
 from aetherion.modules.groups import GroupsModule
 from aetherion.modules.suggested_users import SuggestedUsersModule
 from aetherion.modules.info import InfoModule
+from aetherion.modules.account import AccountModule
+from aetherion.modules.data_fetching import DataFetchingModule
+from aetherion.modules.search import SearchModule
+from aetherion.modules.live import LiveModule
+from aetherion.modules.misc import MiscModule
 
 class AetherionSDK:
     def __init__(self, mock_mode: bool = False, transport: Optional[BaseTransport] = None):
@@ -22,6 +28,7 @@ class AetherionSDK:
         """
         self.mock_mode = mock_mode
         self.transport = transport or (MockTransport() if mock_mode else MockTransport())
+        self.events = EventDispatcher()
 
         # Attach API Modules
         self.notes = NotesModule(self)
@@ -34,6 +41,11 @@ class AetherionSDK:
         self.groups = GroupsModule(self)
         self.suggested_users = SuggestedUsersModule(self)
         self.info = InfoModule(self)
+        self.account = AccountModule(self)
+        self.data = DataFetchingModule(self)
+        self.search = SearchModule(self)
+        self.live = LiveModule(self)
+        self.misc = MiscModule(self)
 
     def register_ui(self, ui_builder: UIBuilder):
         """Registers the UI Schema. In Mock Mode, prints the controls to the console."""
