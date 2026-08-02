@@ -1,4 +1,6 @@
+import threading
 from typing import Callable, Dict, List
+from aetherion.core.transport import print_lock
 
 
 class EventDispatcher:
@@ -73,9 +75,25 @@ class EventDispatcher:
         """
         Allows simulation of incoming Android events locally to test plugins
         """
-        print(f"\n[Aetherion Event Sim] Simulating incoming: {event_name}")
+        LIGHT_PINK = '\033[38;2;255;209;220m'
+        RESET = '\033[0m'
+
+        # Thread-safe terminal printing
+        with print_lock:
+            print(f"\n{LIGHT_PINK}{'=' * 60}")
+            print(f"[INCOMING EVENT] : {event_name.upper()}")
+            print("[-] Payload Data:")
+            for key, value in payload.items():
+                if isinstance(value, dict):
+                    print(f"  |-- {key}:")
+                    for sub_key, sub_val in value.items():
+                        print(f"      |-- {sub_key}: {sub_val}")
+                else:
+                    print(f"  |-- {key}: {value}")
+            print(f"{'=' * 60}{RESET}")
+
         if event_name in self._listeners:
             for listener in self._listeners[event_name]:
                 listener(payload)
         else:
-            print(f"  -> No listeners registered for {event_name}")
+            print(f"  > No listeners registered for {event_name}")

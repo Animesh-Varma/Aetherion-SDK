@@ -6,6 +6,7 @@ class NotesModule(BaseModule):
         """Creates an Instagram Note."""
         return self._sdk.execute_action(
             action="notes.create",
+            action_type="WRITE",
             text=text,
             color=color,
             music=music,
@@ -15,8 +16,7 @@ class NotesModule(BaseModule):
         )
 
     def parse(self, target_username: str = None):
-        """Parses (reads) notes from the inbox. If None, reads all."""
-        return self._sdk.execute_action(
-            action="notes.parse",
-            target_username=target_username
-        )
+        return self._sdk.execute_action(action="notes.parse", action_type="READ", target_username=target_username)
+
+    def delete(self):
+        return self._sdk.execute_action(action="notes.delete", action_type="WRITE")

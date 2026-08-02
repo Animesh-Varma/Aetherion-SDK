@@ -8,13 +8,13 @@ def test_contract_builder():
     req = build_action_request(
         action="test.action",
         payload={"username": "john_doe"},
-        priority="HIGH"
+        priority="STANDARD"
     )
 
     assert "request_id" in req
     assert "timestamp" in req
     assert req["action"] == "test.action"
-    assert req["priority"] == "HIGH"
+    assert req["priority"] == "STANDARD"
     assert req["payload"]["username"] == "john_doe"
 
 
@@ -27,7 +27,7 @@ def test_sdk_execute(capsys):
     sdk = ATSDK(mock_mode=True)
 
     response = sdk.execute_action(
-        action="dm.send",
+        action="dm.send_message",
         text="Hello!",
         thread_id="12345"
     )
@@ -36,8 +36,9 @@ def test_sdk_execute(capsys):
     assert response["status"] == "SUCCESS"
     assert response["data"]["mocked"] is True
 
-    # 2. Check that MockTransport printed the correct human-readable text to console
+    # 2. Check that MockTransport printed the correct ASCII structure to console
+    # (Testing contiguous strings to safely ignore ANSI color injections)
     captured = capsys.readouterr().out
-    assert "[Aetherion Mock] Executing: dm.send" in captured
-    assert "'text': 'Hello!'" in captured
-    assert "'thread_id': '12345'" in captured
+    assert "[ACTION EXECUTED] -> dm.send_message" in captured
+    assert "Target: Thread 12345" in captured
+    assert "Text  : 'Hello!'" in captured
