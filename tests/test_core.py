@@ -18,6 +18,30 @@ def test_contract_builder():
     assert req["payload"]["username"] == "john_doe"
 
 
+def test_action_type_routing(capsys):
+    """
+    Test that the SDK correctly routes READ and WRITE action types,
+    and that the MockTransport visually formats them differently.
+    """
+    sdk = ATSDK(mock_mode=True)
+
+    # 1. Execute a READ action
+    read_response = sdk.notes.parse(target_username="test_user")
+    read_captured = capsys.readouterr().out
+
+    assert read_response["status"] == "SUCCESS"
+    assert "notes.parse" in read_captured
+    assert "(READ)" in read_captured
+
+    # 2. Execute a WRITE action
+    write_response = sdk.notes.create(text="Hello")
+    write_captured = capsys.readouterr().out
+
+    assert write_response["status"] == "SUCCESS"
+    assert "notes.create" in write_captured
+    assert "(WRITE)" in write_captured
+
+
 def test_sdk_execute(capsys):
     """
     Test that the SDK executes via MockTransport, formats the payload dynamically,
