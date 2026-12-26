@@ -3,7 +3,7 @@
 **Python SDK, UI schema and plugin contract for Aetherion** — an early local-first Android
 Instagram protocol, Notes and plugin proof of concept.
 
-> **Status: early private PoC.** Not production-ready, not undetectable, and not a general
+> **Status: public v0.0.1 preview.** Not production-ready, not undetectable, and not a general
 > automation platform. Use a test account and a device you control. Plugins run in-process in
 > the app's embedded Python runtime and are **not sandboxed**; true isolation is not implemented.
 > No PyPI package has been published yet.
@@ -233,11 +233,13 @@ for display, versioning, authorship or verification.** Instead:
 - **Bundled plugins** are described by the app-owned manifest
   (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a quiet
   **Built-in** badge with the manifest publisher.
-- **Hub plugins** are described by the authoritative manifest from the Aetherion Hub registry
-  for the plugin bundle. Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a
-  matching module, matching bundle SHA-256 and a unique ID that does not collide with built-ins.
-  **Signature/allowlist verification is not implemented yet**, and the Hub is not connected to
-  the app in this build, so no plugin currently receives the **Hub reviewed** label.
+- **Hub plugins** are described by the authoritative manifest from the public Aetherion Hub.
+  Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a matching module,
+  matching bundle SHA-256 and a unique ID that does not collide with built-ins. The app ships a
+  metadata snapshot (manifests + READMEs, never `.py`) and can sync newer metadata from the Hub
+  into a local cache for the Hub tab. **Signature/allowlist verification is not implemented
+  yet**; there is no live bundle download/install flow. Hub metadata entries show **Hub
+  reviewed** (a curation label, not a security guarantee); bundled plugins show **Built-in**.
 - **Unofficial/custom plugins** imported from a local file show **Unofficial — at your own
   risk**, no publisher/version from Python constants, and the imported file's SHA-256 hash.
 
@@ -274,8 +276,10 @@ triggers background-capable plugins immediately when the playing track changes. 
 may set `background_sync_seconds` (Euterpe uses `60`) as a low-frequency fallback interval; no
 network poll occurs while local now-playing metadata is available. Euterpe's auto mode
 suppresses duplicate Note writes until the track/text/theme/username/source changes; because
-GIF picker values are ephemeral, an automatic GIF idle run falls back to text. `profile_viewer`
-and `set_note` remain foreground-only.
+GIF picker values are ephemeral, an automatic GIF idle run falls back to text. After local
+playback stops, the host waits two minutes before running an idle check and does not let the
+Last.fm fallback feed overwrite the note during that grace period. `profile_viewer` and
+`set_note` remain foreground-only.
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
 Review custom plugin files before importing, use only plugins you trust, and treat all plugins
@@ -473,10 +477,12 @@ comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`
 
 ## Project status and limits
 
-- Early private PoC; not published to PyPI; no production or security claims; no sandbox for
+- Early public PoC (v0.0.1); not published to PyPI; no production or security claims; no sandbox for
   in-process plugins.
 - The Hub metadata snapshot/sync lists manifests and READMEs, but there is no live Hub bundle
   install/update flow and no signature/allowlist verification yet.
+- The Hub repo is public with v0.0.1 plugin entries under `plugins/<id>/`; the app bundles a
+  metadata snapshot at release time (see `tools/sync_hub_snapshot.py` in Aetherion-app).
 - Live testing is limited to a test account and rooted physical test device; 2FA is not
   automated and write scope is Notes-focused. Protocol behaviour can change and platform
   enforcement/account risk remains.
