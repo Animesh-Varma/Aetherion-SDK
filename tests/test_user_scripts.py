@@ -86,7 +86,7 @@ def test_plugin_metadata_is_declared_in_python():
     assert profile_viewer.PLUGIN_VERSION == "1.0.0"
     assert set_note.PLUGIN_ID == "set_note"
     assert set_note.PLUGIN_TITLE == "Set Note"
-    assert set_note.PLUGIN_VERSION == "1.0.0"
+    assert set_note.PLUGIN_VERSION == "1.1.0"
     assert set_note.PLUGIN_AUTHOR == "Animesh Varma"
     assert set_note.PLUGIN_CONFIRM_RUN is True
     assert profile_viewer.PLUGIN_AUTHOR == "Animesh Varma"
@@ -131,7 +131,10 @@ def test_set_note_schema_exposes_full_composer_options():
     assert settings["gif"]["type"] == "gif_picker"
     assert settings["style"]["type"] == "style_picker"
     style_ids = [item["id"] for item in settings["style"]["styles"]]
-    assert style_ids == ["default", "mint", "sky", "blush", "disco"]
+    assert style_ids == [
+        "default", "mint", "sky", "blush", "disco",
+        "white", "black", "gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
+    ]
     assert settings["style"]["default"] == "default"
     assert settings["style"]["persistent"] is False
     assert settings["visibility"]["type"] == "dropdown"
@@ -370,9 +373,25 @@ def test_set_note_rejects_conflicting_attachments_and_style_combo():
         style_music_sdk,
         {"text": "Hello", "music": MUSIC_FIELD, "style": "mint", "visibility": "Friends"},
     )
-    assert style_music["ok"] is False
-    assert "styles" in style_music["error"].lower()
-    assert actions(style_music_transport, "notes.create") == []
+    assert style_music["ok"] is True
+    style_payload = actions(style_music_transport, "notes.create")[0]["payload"]
+    assert style_payload["color"]["activation_type"] == "eoy_2026_battery"
+    assert style_payload["music"]["audio_asset_id"] == MUSIC_FIELD["audio_asset_id"]
+
+    color_music_sdk, color_music_transport = make_sdk()
+    color_music = set_note.run(
+        color_music_sdk,
+        {"text": "Hello", "music": MUSIC_FIELD, "style": "blue", "visibility": "Friends"},
+    )
+    assert color_music["ok"] is True
+    color_payload = actions(color_music_transport, "notes.create")[0]["payload"]
+    assert color_payload["color"] == {
+        "text_color_hex": "#FFFFFF",
+        "secondary_text_color_hex": "#FFFFFF",
+        "background_color_hex": "#0A84FF",
+        "activation_type": "user_led_customization",
+    }
+    assert color_payload["music"]["audio_asset_id"] == MUSIC_FIELD["audio_asset_id"]
 
     bad_location_sdk, bad_location_transport = make_sdk()
     bad_location = set_note.run(

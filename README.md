@@ -132,9 +132,10 @@ explicit consent and while the plugin is enabled. The bundled plugins are
 `examples/plugins/profile_viewer.py` (look up a username and open the profile
 in the app), `examples/plugins/set_note.py` (share a note with text, music
 search, location search, GIF search, color/style, audience and comments) and
-`examples/plugins/euterpe.py` (the **Euterpe** plugin for Last.fm latest-track
-notes with idle text/GIF/theme fallbacks, username-only via the public
-`lfm.xiffy.nl` RSS feed because official Last.fm API keys now require Pro).
+`examples/plugins/euterpe.py` (the **Euterpe** v1.2 plugin for Last.fm
+latest-track notes with themes, normal colors, and text + GIF idle fallbacks;
+username-only via the public `lfm.xiffy.nl` RSS feed because official Last.fm
+API keys now require Pro).
 `examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
 parameter surface.
 
@@ -162,14 +163,22 @@ verification.** Instead:
 
 Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` as a **top-level
 static literal** dict (`actions`, `network_domains`, `storage`, `secrets`,
-`background_work`). `background_work` defaults to `false`: without it, the host
-blocks plugin runs/actions whenever Aetherion is not in the foreground. Euterpe
-requests `background_work: true`; profile_viewer and set_note stay foreground-only.
-Dynamic expressions are rejected for local custom plugins. The host shows those
+`background_work`, `no_step`). `background_work` defaults to `false`: without it,
+the host blocks plugin runs/actions whenever Aetherion is not in the foreground.
+Euterpe requests `background_work: true`; profile_viewer and set_note stay
+foreground-only. `no_step` defaults to `false`: the host automatically performs
+the relevant native read-only preparation before each SDK action (composer
+preloads before `notes.create`, music shelf/filter reads before
+`notes.find_music`, profile refreshes before profile/notes reads) unless the
+plugin opts out with `no_step: true`; plugin developers should not script those
+steps themselves. Dynamic expressions are rejected for local custom plugins. The host shows those
 scopes in an enable/install consent sheet and enforces the consented snapshot
 for actions and network hosts; for Hub plugins the authoritative manifest's
 scopes apply. Unofficial/custom plugins never get a persisted "don't ask again"
-option and re-prompt if their hash or scopes change. Hub-reviewed plugins may
+option and re-prompt if their hash or scopes change. The host can also auto-run
+manifest-declared background plugins at a fixed interval (Euterpe's host
+manifest sets 7 seconds) while enabled and consented; Euterpe skips duplicate
+Note writes in auto mode until the track/text/theme changes. Hub-reviewed plugins may
 offer an opt-out for that plugin's unchanged updates only; new Hub installs and
 expanded scopes still prompt. Bundled `profile_viewer` uses `profile.read`,
 `set_note` uses `notes.create` and settings storage, and Euterpe uses
@@ -272,6 +281,11 @@ profile data for the app to display.
   a few normalized query variants and rank candidates by title/artist
   similarity, rejecting covers by other artists; the result includes
   `music` (payload for `sdk.notes.create(music=...)`) and `match_score`.
+- `sdk.notes.create(color=...)` accepts `"default"`, a named style/normal color
+  mapping preset in the plugin, or a customization dict. Normal colors use
+  `activation_type: "user_led_customization"` with text/background hexes;
+  customization now works with text, GIF, music and location notes (host
+  supports the combined payloads).
 
 ## Notes API
 

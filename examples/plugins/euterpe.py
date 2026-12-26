@@ -3,7 +3,10 @@
 Uses the public community Last.fm RSS feed (lfm.xiffy.nl) with only a Last.fm username, so no
 Last.fm API key or Pro subscription is needed. Official Last.fm API reads now require Pro.
 """
+import hashlib
+import json
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any, Callable, Dict, Optional
@@ -20,8 +23,8 @@ from aetherion.ui import (
 
 PLUGIN_ID = "euterpe"
 PLUGIN_TITLE = "Euterpe"
-PLUGIN_DESCRIPTION = "Show your latest Last.fm track as an Instagram Note, with idle text, GIF and theme fallbacks."
-PLUGIN_VERSION = "1.1.0"
+PLUGIN_DESCRIPTION = "Show your latest Last.fm track as an Instagram Note, with themes, normal colors and text + GIF idle fallbacks."
+PLUGIN_VERSION = "1.2.0"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Update note"
 PLUGIN_PERMISSIONS = {
@@ -49,9 +52,38 @@ STYLE_PROTOCOL = {
     "disco": ("#ff3fd5", "eoy_2026_disco_ball"),
 }
 STYLE_TEXT_HEX = "#132020"
+COLOR_OPTIONS = [
+    {"id": "default", "label": "Default", "background_hex": "", "text_hex": ""},
+    {"id": "white", "label": "White", "background_hex": "#FFFFFF", "text_hex": "#111111"},
+    {"id": "black", "label": "Black", "background_hex": "#121212", "text_hex": "#FFFFFF"},
+    {"id": "gray", "label": "Gray", "background_hex": "#3A3A3C", "text_hex": "#FFFFFF"},
+    {"id": "red", "label": "Red", "background_hex": "#FF3B30", "text_hex": "#FFFFFF"},
+    {"id": "orange", "label": "Orange", "background_hex": "#FF9500", "text_hex": "#111111"},
+    {"id": "yellow", "label": "Yellow", "background_hex": "#FFCC00", "text_hex": "#111111"},
+    {"id": "green", "label": "Green", "background_hex": "#34C759", "text_hex": "#111111"},
+    {"id": "teal", "label": "Teal", "background_hex": "#30B0C7", "text_hex": "#111111"},
+    {"id": "blue", "label": "Blue", "background_hex": "#0A84FF", "text_hex": "#FFFFFF"},
+    {"id": "purple", "label": "Purple", "background_hex": "#AF52DE", "text_hex": "#FFFFFF"},
+    {"id": "pink", "label": "Pink", "background_hex": "#FF2D55", "text_hex": "#FFFFFF"},
+]
+COLOR_PROTOCOL = {
+    item["id"]: (item["background_hex"], item["text_hex"])
+    for item in COLOR_OPTIONS
+    if item["id"] != "default"
+}
 
-IDLE_MODES = ["Text", "GIF", "Text + theme", "GIF + theme"]
+IDLE_MODES = [
+    "Text",
+    "GIF",
+    "Text + GIF",
+    "Text + theme",
+    "GIF + theme",
+    "Text + GIF + theme",
+]
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+_AUTO_REFRESH_SECONDS = 6 * 60 * 60
+_LAST_AUTO_SIGNATURE: Optional[str] = None
+_LAST_AUTO_AT: float = 0.0
 LASTFM_FEED_BASE = "https://lfm.xiffy.nl/"
 VISIBILITIES = {
     "friends": "FRIENDS",
@@ -97,25 +129,32 @@ def build_ui() -> UIBuilder:
                 label="Theme",
                 options=STYLE_OPTIONS,
                 default="default",
-                description="Color style for track and themed idle notes.",
+                description="Animated Instagram theme. Pick either a theme or a normal color.",
+                persistent=True,
+            ),
+            "color": StylePickerField(
+                label="Normal color",
+                options=COLOR_OPTIONS,
+                default="default",
+                description="Plain background and text color; works with text, GIF and music notes. Pick either a color or a theme.",
                 persistent=True,
             ),
             "idle_mode": DropdownField(
                 label="When no track is found",
                 options=IDLE_MODES,
                 default="Text",
-                description="Fallback when the Last.fm feed returns no tracks. Theme modes apply your theme.",
+                description="Fallback when the Last.fm feed returns no tracks. Text + GIF sends both together; theme modes apply your theme/color.",
                 persistent=True,
             ),
             "idle_text": StringField(
                 label="Idle text",
                 default="Not listening right now",
-                description="Used by the Text and Text + theme idle modes.",
+                description="Used by Text, Text + GIF, Text + theme and Text + GIF + theme idle modes.",
                 persistent=True,
             ),
             "idle_gif": GifPickerField(
                 label="Idle GIF",
-                description="Only used by the GIF and GIF + theme idle modes when no track is found.",
+                description="Used by GIF, Text + GIF, GIF + theme and Text + GIF + theme idle modes when no track is found.",
             ),
             "visibility": DropdownField(
                 label="Share with",
@@ -167,18 +206,35 @@ def _clean_gif(raw: Any) -> Optional[Dict[str, Any]]:
 
 
 def _style_payload(options: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    style_id = str(options.get("style") or "default").strip().lower()
-    if style_id in ("", "default"):
-        return None
-    if style_id not in STYLE_PROTOCOL:
+    theme_id = str(options.get("style") or "default").strip().lower()
+    color_id = str(options.get("color") or "default").strip().lower()
+    if theme_id in ("", "default"):
+        theme_id = "default"
+    if color_id in ("", "default"):
+        color_id = "default"
+    if theme_id != "default" and theme_id not in STYLE_PROTOCOL:
         raise ValueError("Pick a valid theme.")
-    background_hex, activation = STYLE_PROTOCOL[style_id]
-    return {
-        "text_color_hex": STYLE_TEXT_HEX,
-        "secondary_text_color_hex": STYLE_TEXT_HEX,
-        "background_color_hex": background_hex,
-        "activation_type": activation,
-    }
+    if color_id != "default" and color_id not in COLOR_PROTOCOL:
+        raise ValueError("Pick a valid normal color.")
+    if theme_id != "default" and color_id != "default":
+        raise ValueError("Pick either a theme or a normal color, not both.")
+    if theme_id != "default":
+        background_hex, activation = STYLE_PROTOCOL[theme_id]
+        return {
+            "text_color_hex": STYLE_TEXT_HEX,
+            "secondary_text_color_hex": STYLE_TEXT_HEX,
+            "background_color_hex": background_hex,
+            "activation_type": activation,
+        }
+    if color_id != "default":
+        background_hex, text_hex = COLOR_PROTOCOL[color_id]
+        return {
+            "text_color_hex": text_hex,
+            "secondary_text_color_hex": text_hex,
+            "background_color_hex": background_hex,
+            "activation_type": "user_led_customization",
+        }
+    return None
 
 
 def _visibility(options: Dict[str, Any]) -> str:
@@ -292,24 +348,59 @@ def run(
                     music = _clean_music(data.get("music"))
                 else:
                     logger("Could not find an exact music match; using text.")
-            color: Any = "music" if music is not None else (style if style is not None else "default")
+            color: Any = style if style is not None else ("music" if music is not None else "default")
         else:
             mode = str(options.get("idle_mode") or "Text").strip()
             if mode not in IDLE_MODES:
                 raise ValueError("Pick a valid idle mode.")
             text = str(options.get("idle_text") or "").strip()
-            use_gif = mode in ("GIF", "GIF + theme")
-            use_style = mode in ("Text + theme", "GIF + theme")
+            text_required = mode in ("Text", "Text + GIF", "Text + theme", "Text + GIF + theme")
+            use_gif = mode in ("GIF", "Text + GIF", "GIF + theme", "Text + GIF + theme")
+            if text_required and not text:
+                raise ValueError("Add idle text or change the idle mode.")
             if use_gif:
                 gif = _clean_gif(options.get("idle_gif"))
                 if gif is None:
                     raise ValueError("Pick an idle GIF or change the idle mode.")
             if not text and gif is None:
                 raise ValueError("Add idle text or pick an idle GIF.")
-            if gif is not None:
-                color = style if (use_style and style is not None) else "gif"
+            if style is not None:
+                color = style
+            elif gif is not None:
+                color = "gif"
             else:
-                color = style if use_style and style is not None else "default"
+                color = "default"
+
+        auto_sync = bool(options.get("_auto_sync", False))
+        signature_payload = {
+            "track": track,
+            "text": text,
+            "color": color,
+            "music": music,
+            "gif": gif,
+            "visibility": visibility,
+            "comments_enabled": comments_enabled,
+        }
+        signature = hashlib.sha256(
+            json.dumps(signature_payload, sort_keys=True, default=str).encode("utf-8")
+        ).hexdigest()
+        global _LAST_AUTO_SIGNATURE, _LAST_AUTO_AT
+        if (
+            auto_sync
+            and signature == _LAST_AUTO_SIGNATURE
+            and (time.time() - _LAST_AUTO_AT) < _AUTO_REFRESH_SECONDS
+        ):
+            logger("Note is already up to date.")
+            return {
+                "ok": True,
+                "action": "notes.create",
+                "status": "SUCCESS",
+                "message": "Note already up to date.",
+                "skipped": True,
+                "has_music": music is not None,
+                "has_gif": gif is not None,
+                "playing": track is not None,
+            }
 
         logger("Updating your note…")
         response = sdk.notes.create(
@@ -328,6 +419,9 @@ def run(
             error = str(error or "Could not update your note.")
             logger("Could not update your note.")
             return {"ok": False, "action": "notes.create", "status": status, "error": error}
+        if auto_sync:
+            _LAST_AUTO_SIGNATURE = signature
+            _LAST_AUTO_AT = time.time()
         logger("Note updated.")
         return {
             "ok": True,

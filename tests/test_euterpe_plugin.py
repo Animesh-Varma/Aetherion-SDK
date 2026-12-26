@@ -72,7 +72,7 @@ MUSIC = {
 def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_ID == "euterpe"
     assert euterpe.PLUGIN_TITLE == "Euterpe"
-    assert euterpe.PLUGIN_VERSION == "1.1.0"
+    assert euterpe.PLUGIN_VERSION == "1.2.0"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
         "actions": ["notes.read", "notes.create"],
@@ -85,16 +85,22 @@ def test_euterpe_metadata_and_schema():
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "username", "playing_text", "attach_music", "style",
+        "username", "playing_text", "attach_music", "style", "color",
         "idle_mode", "idle_text", "idle_gif", "visibility", "comments_enabled",
     }
     assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
     assert "lfm.xiffy.nl" in settings["username"]["description"]
-    assert settings["idle_mode"]["options"] == ["Text", "GIF", "Text + theme", "GIF + theme"]
+    assert settings["idle_mode"]["options"] == [
+        "Text", "GIF", "Text + GIF", "Text + theme", "GIF + theme", "Text + GIF + theme"
+    ]
     assert "no tracks" in settings["idle_mode"]["description"]
     assert settings["idle_gif"]["type"] == "gif_picker"
-    assert "GIF and GIF + theme idle modes" in settings["idle_gif"]["description"]
+    assert "Text + GIF" in settings["idle_gif"]["description"]
+    assert settings["color"]["type"] == "style_picker"
+    color_ids = [item["id"] for item in settings["color"]["styles"]]
+    assert color_ids[:3] == ["default", "white", "black"]
+    assert "red" in color_ids and "blue" in color_ids
     assert settings["style"]["type"] == "style_picker"
     json.dumps(schema)
 
@@ -145,7 +151,8 @@ def test_euterpe_track_with_music_attachment():
     assert create["action_type"] == "WRITE"
     payload = create["payload"]
     assert payload["text"] == "Latest Synthetic Track by Synthetic Artist (Synthetic Album)"
-    assert payload["color"] == 1
+    assert payload["color"]["background_color_hex"] == "#81fa8d"
+    assert payload["color"]["activation_type"] == "eoy_2026_battery"
     assert payload["music"]["audio_asset_id"] == "dummy-asset"
     assert "title" not in payload["music"]
     assert payload["visibility"] == "FRIENDS"
@@ -258,3 +265,113 @@ def test_euterpe_validation_and_errors():
     assert malformed["ok"] is False
     assert "not readable" in malformed["error"].lower()
     assert actions(bad_sdk.transport, "notes.create") == []
+
+
+def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        if request["action"] == "notes.find_music":
+            return {"music": MUSIC}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    sdk = ATSDK(transport=ScriptedTransport(handler))
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "style": "default",
+            "color": "blue",
+            "attach_music": True,
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    payload = actions(sdk.transport, "notes.create")[0]["payload"]
+    assert payload["color"] == {
+        "text_color_hex": "#FFFFFF",
+        "secondary_text_color_hex": "#FFFFFF",
+        "background_color_hex": "#0A84FF",
+        "activation_type": "user_led_customization",
+    }
+    assert payload["music"]["audio_asset_id"] == "dummy-asset"
+
+    def idle_handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(track=False)}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    idle_sdk = ATSDK(transport=ScriptedTransport(idle_handler))
+    idle = euterpe.run(
+        idle_sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text + GIF",
+            "idle_text": "Taking a break",
+            "idle_gif": {"gif_media_id": "dummy-gif", "is_sticker": False},
+            "color": "pink",
+            "visibility": "Friends",
+        },
+    )
+    assert idle["ok"] is True
+    payload = actions(idle_sdk.transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Taking a break"
+    assert payload["gif"] == {"gif_media_id": "dummy-gif", "is_sticker": False}
+    assert payload["color"]["activation_type"] == "user_led_customization"
+    assert payload["color"]["background_color_hex"] == "#FF2D55"
+
+    both = euterpe.run(
+        idle_sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text",
+            "idle_text": "x",
+            "style": "mint",
+            "color": "blue",
+            "visibility": "Friends",
+        },
+    )
+    assert both["ok"] is False
+    assert "either a theme or a normal color" in both["error"].lower()
+
+
+def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
+    state = {"title": "Synthetic Track"}
+
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(title=state["title"])}, "SUCCESS", None
+        if request["action"] == "notes.find_music":
+            return {}, "FAILED", "No matching song"
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "username": "synthetic_user",
+        "playing_text": "{title} — {artist}",
+        "attach_music": False,
+        "style": "default",
+        "visibility": "Friends",
+        "_auto_sync": True,
+    }
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True
+    assert len(actions(transport, "notes.create")) == 1
+
+    second = euterpe.run(sdk, options)
+    assert second["ok"] is True
+    assert second.get("skipped") is True
+    assert len(actions(transport, "notes.create")) == 1
+
+    state["title"] = "Different Song"
+    third = euterpe.run(sdk, options)
+    assert third["ok"] is True
+    assert not third.get("skipped")
+    assert len(actions(transport, "notes.create")) == 2
+    assert actions(transport, "notes.create")[-1]["payload"]["text"] == "Different Song — Synthetic Artist"
+
+    # Manual runs are not suppressed by the auto-sync cache.
+    manual = euterpe.run(sdk, {k: v for k, v in options.items() if k != "_auto_sync"})
+    assert manual["ok"] is True
+    assert len(actions(transport, "notes.create")) == 3
