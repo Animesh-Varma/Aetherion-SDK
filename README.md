@@ -278,7 +278,10 @@ network poll occurs while local now-playing metadata is available. Euterpe's aut
 suppresses duplicate Note writes until the track/text/theme/username/source changes; because
 GIF picker values are ephemeral, an automatic GIF idle run falls back to text. After local
 playback stops, the host waits two minutes before running an idle check and does not let the
-Last.fm fallback feed overwrite the note during that grace period. `profile_viewer` and
+Last.fm fallback feed overwrite the note during that grace period. Once local media has been
+observed, the host follows device playback and suppresses the fallback feed until the idle check
+(or a process restart); Euterpe ignores the stale recent scrobble from that fallback until a
+different track appears. `profile_viewer` and
 `set_note` remain foreground-only.
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
@@ -486,7 +489,7 @@ comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`
 - Live testing is limited to a test account and rooted physical test device; 2FA is not
   automated and write scope is Notes-focused. Protocol behaviour can change and platform
   enforcement/account risk remains.
-- The SDK availability page (planes of the original 119-item list incorporated in the SDK) is
+- The SDK availability page (parts of the original 119-item list incorporated in the SDK) is
   at <https://animesh-varma.github.io/Aetherion-SDK/>.
   (served from repo-root `index.html`; it may lag this README).
 
