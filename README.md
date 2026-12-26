@@ -119,7 +119,7 @@ src/aetherion/
 ├─ ui/          UIBuilder, field types (including native pickers)
 ├─ plugins/     PluginLogger and host-facing plugin helpers
 └─ plugin_tools.py  `python -m aetherion.plugin_tools compile|check` dev tool
-examples/plugins/   bundled example plugins and the notes_test developer fixture
+examples/plugins/   included example plugins and the notes_test developer fixture
 tests/              pytest suite
 ```
 
@@ -184,12 +184,12 @@ assert schema["settings"]["target"]["persistent"] is False
 
 ## Plugin contract
 
-An Aetherion plugin is a standalone Python module inside the app's `plugins/` package. Bundled
-plugins and planned Hub plugins can be `.py` files or precompiled `.pyc` bundles produced by the
-SDK; local **Add plugin** import accepts only `.py` sources (compiled `.pyc` bundles require an
-authoritative Hub manifest). The Plugins manager hosts the plugin's own settings form declared
-by `build_ui()`, renders only what the plugin declares, and executes only `run()` with the
-collected fields.
+An Aetherion plugin is a standalone Python module. Hub plugins are installed into the app's
+custom plugin directory as `custom.<id>` modules from `.py` bundles; future app-owned Included
+plugins live in the app's own package. Precompiled `.pyc` bundles require an authoritative Hub
+manifest; local **Add plugin** import accepts only `.py` sources. The Plugins manager hosts the
+plugin's own settings form declared by `build_ui()`, renders only what the plugin declares, and
+executes only `run()` with the collected fields.
 
 The example plugins are:
 
@@ -269,19 +269,19 @@ Python constants such as `PLUGIN_TITLE`, `PLUGIN_VERSION`, `PLUGIN_AUTHOR` and `
 convenience values for local development and the SDK compile tool. **The app does not trust them
 for display, versioning, authorship or verification.** Instead:
 
-- **Bundled plugins** are described by the app-owned manifest
-  (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a quiet
-  **Included** badge with the manifest publisher.
-- **Hub plugins** are described by the authoritative manifest from the public Aetherion Hub.
-  Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a matching module,
-  matching bundle SHA-256 and a unique ID that does not collide with includeds. The app ships a
-  metadata snapshot (manifests + READMEs, never `.py`) and can sync newer metadata from the Hub
-  into a local cache for the Hub tab. Hub metadata sync never downloads `.py` code; a bundle is
-  fetched only when the user opens a Hub plugin page, reads the README, taps Install and
-  completes the 10-second warning/consent, then the host verifies the manifest SHA-256 and
-  static permissions before installing. **Signature/allowlist verification is not implemented
-  yet**, and Reviewed is a curation label, not a security audit. Hub metadata entries show
-  **Reviewed**; bundled plugins show **Included**.
+- **Reviewed plugins** are described by the authoritative manifest from the public Aetherion
+  Hub. Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a matching
+  `custom.<id>` module, matching bundle SHA-256 and a unique ID that does not collide with
+  Included app plugins. The app ships a metadata snapshot (manifests + READMEs, never `.py`) and
+  can sync newer metadata from the Hub into a local cache for the Hub tab; all three v0.0.1
+  plugins start not installed / available in Hub. Hub metadata sync never downloads `.py` code;
+  a bundle is fetched only when the user opens a Hub plugin page, reads the rendered Markdown
+  README, taps Install and completes the 10-second warning/consent, then the host verifies the
+  manifest SHA-256 and static permissions before installing. **Signature/allowlist verification
+  is not implemented yet**, and Reviewed is a curation label, not a security audit. Hub metadata
+  entries show **Reviewed**.
+- **Included** is reserved for a future app-owned plugin described by the app-owned manifest
+  (`app/src/main/assets/plugins_manifest.json` in Aetherion-app, empty in v0.0.1).
 - **Unofficial/custom plugins** imported from a local file show **Unofficial — at your own
   risk**, no publisher/version from Python constants, and the imported file's SHA-256 hash.
 
@@ -354,8 +354,8 @@ app host, which logs and displays them.
 
 ### Compiling plugins
 
-Bundled app plugins are plain `.py` files. For distributable/Hub bundles, the SDK provides a
-dev compile command:
+Hub plugins are plain `.py` files in `plugins/<id>/<id>.py`; the app ships no plugin `.py`
+files in v0.0.1. For distributable bundles, the SDK provides a dev compile command:
 
 ```bash
 python -m aetherion.plugin_tools compile examples/plugins build/plugins
@@ -366,9 +366,9 @@ aetherion-plugins compile examples/plugins build/plugins
 The command compiles each plugin `.py` to a source-less `.pyc` file in the output directory and
 writes a local `manifest.json` with each plugin's self-reported metadata (id, title,
 description, version, confirmation settings, file name) plus declared permissions. That local
-manifest is **dev tooling and not authoritative** for display or trust; the app uses its own
-bundled manifest or the Hub manifest for the bundle. Local **Add plugin** accepts only `.py`
-files; compiled `.pyc` bundles require an authoritative Hub manifest.
+manifest is **dev tooling and not authoritative** for display or trust; the app uses the Hub
+manifest for the bundle (or its own manifest for any future Included app plugin). Local **Add
+plugin** accepts only `.py` files; compiled `.pyc` bundles require an authoritative Hub manifest.
 
 To validate plugins locally without running them, check metadata, the top-level literal
 `PLUGIN_PERMISSIONS` and the `build_ui()` schema:
@@ -381,8 +381,9 @@ python -m aetherion.plugin_tools check examples/plugins
 
 ## Hub structure and trust labels
 
-The public [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub) repository keeps one
-folder for plugin entries under `plugins/`:
+The public [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub) repository (storefront
+<https://animesh-varma.github.io/Aetherion-hub/>, `master` branch) keeps one folder for plugin
+entries under `plugins/`:
 
 ```
 plugins/index.json                   # schema-1 index of id/version/manifest/readme/bundle/hash
@@ -391,7 +392,8 @@ plugins/<id>/README.md               # per-plugin README / usage text
 plugins/<id>/<id>.py                 # reviewed bundle (not downloaded by metadata sync)
 ```
 
-Initial entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0.0.1**. Bundle,
+Initial installable entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0.0.1**
+(`custom.<id>` modules, installed from the public Hub on request). Bundle,
 manifest and index hashes bind each bundle by SHA-256; this is an integrity check, not a
 signature, and signature/allowlist verification remains future work. The app bundles a snapshot
 of the current Hub index/manifests/READMEs at build time (`tools/sync_hub_snapshot.py`) and the
