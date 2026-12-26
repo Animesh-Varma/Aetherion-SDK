@@ -299,6 +299,7 @@ def run(
         visibility = _visibility(options)
         comments_enabled = bool(options.get("comments_enabled", True))
         auto_sync = bool(options.get("_auto_sync", False))
+        idle_check = bool(options.get("_idle_check", False))
 
         source = "lastfm"
         track: Optional[Dict[str, Any]] = None
@@ -323,7 +324,7 @@ def run(
                         "source": "device",
                     }
                     source = "device"
-        if track is None:
+        if track is None and not idle_check:
             if not auto_sync:
                 logger("Checking Last.fm…")
             net_response = sdk.net.get_text(_lastfm_feed_url(username))

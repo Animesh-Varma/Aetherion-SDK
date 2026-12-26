@@ -333,6 +333,8 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
 
 
 def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
     state = {"title": "Synthetic Track"}
 
     def handler(request):
@@ -433,3 +435,34 @@ def test_euterpe_uses_device_now_playing_without_feed_polling():
     assert payload["text"] == "Current Local Song — Local Artist"
     assert payload["color"]["activation_type"] == "user_led_customization"
     assert payload["music"]["audio_asset_id"] == "dummy-asset"
+
+
+def test_euterpe_two_minute_idle_check_skips_lastfm_feed():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("idle check must not poll Last.fm feed")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text",
+            "idle_text": "Not listening right now",
+            "visibility": "Friends",
+            "_auto_sync": True,
+            "_idle_check": True,
+        },
+    )
+    assert result["ok"] is True
+    assert result["playing"] is False
+    assert actions(transport, "net.get_text") == []
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Not listening right now"

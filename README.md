@@ -12,8 +12,9 @@ Aetherion SDK is the Python side of the Aetherion project:
 
 - **Aetherion-app** — Android host, native transport, Notes API and plugin manager:
   <https://github.com/Animesh-Varma/Aetherion-app>
-- **Aetherion-hub** — planned authoritative plugin registry/manifests/bundles (not wired to the
-  app yet): <https://github.com/Animesh-Varma/Aetherion-hub>
+- **Aetherion-hub** — public authoritative plugin metadata/README/bundle repository; the app
+  bundles a metadata snapshot and can sync newer manifests + READMEs (never `.py` bundles):
+  <https://github.com/Animesh-Varma/Aetherion-hub>
 - **Project pages / availability sketch:** <https://animesh-varma.github.io/Aetherion-SDK/>
 
 The SDK has no runtime dependencies (standard library only) and supports Python 3.8+. It builds
@@ -316,22 +317,28 @@ files; compiled `.pyc` bundles require an authoritative Hub manifest.
 
 ## Hub structure and trust labels
 
-The planned [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub) repository holds:
+The public [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub) repository keeps one
+folder for plugin entries under `plugins/`:
 
 ```
-registry.json                       # schema-1 index of id/version/bundle/manifest/hash
-plugins/<id>/manifest.json          # authoritative manifest (title, publisher, scopes, hash, ...)
-bundles/<id>-<version>.py           # reviewed plugin bundle bound by SHA-256
+plugins/index.json                   # schema-1 index of id/version/manifest/readme/bundle/hash
+plugins/<id>/manifest.json           # authoritative manifest for one plugin
+plugins/<id>/README.md               # per-plugin README / usage text
+plugins/<id>/<id>.py                 # reviewed bundle (not downloaded by metadata sync)
 ```
 
-Initial Hub entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0.0.1**.
-The registry and manifest hashes bind each bundle by SHA-256; this is an integrity check, not a
-signature. The Hub is not wired to the app yet: the app's Hub tab is offline/neutral, there is
-no live fetch/install flow, and signature/allowlist verification is not implemented. No plugin
-currently receives the **Hub reviewed** label; bundled plugins show **Built-in**, and locally
-imported plugins show **Unofficial — at your own risk**.
+Initial entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0.0.1**. Bundle,
+manifest and index hashes bind each bundle by SHA-256; this is an integrity check, not a
+signature, and signature/allowlist verification remains future work. The app bundles a snapshot
+of the current Hub index/manifests/READMEs at build time (`tools/sync_hub_snapshot.py`) and the
+Hub tab lists it immediately; a **Sync** action fetches newer manifests + READMEs only from the
+public repository into the local cache. Plugin `.py` bundles are never downloaded by this sync.
 
----
+Trust labels in the app: **Built-in** = app-owned bundled manifest; **Hub reviewed** = plugin
+listed in the authoritative Hub manifest (metadata cache/snapshot), not a security guarantee;
+**Unofficial — at your own risk** = local custom `.py` without an authoritative Hub manifest.
+All plugins run in-process and are not sandboxed. No live Hub bundle install/update flow is
+implemented yet.
 
 ## Profile API
 
@@ -468,12 +475,13 @@ comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`
 
 - Early private PoC; not published to PyPI; no production or security claims; no sandbox for
   in-process plugins.
-- The Hub is not wired to the app yet; no live Hub install/update flow, no signature/allowlist
-  verification, and no plugin currently gets the Hub reviewed label.
+- The Hub metadata snapshot/sync lists manifests and READMEs, but there is no live Hub bundle
+  install/update flow and no signature/allowlist verification yet.
 - Live testing is limited to a test account and rooted physical test device; 2FA is not
   automated and write scope is Notes-focused. Protocol behaviour can change and platform
   enforcement/account risk remains.
-- The availability/coverage sketch is at <https://animesh-varma.github.io/Aetherion-SDK/>
+- The SDK availability page (planes of the original 119-item list incorporated in the SDK) is
+  at <https://animesh-varma.github.io/Aetherion-SDK/>.
   (generated from `docs/`; it may lag this README).
 
 ## License
