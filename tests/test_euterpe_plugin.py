@@ -466,3 +466,32 @@ def test_euterpe_two_minute_idle_check_skips_lastfm_feed():
     assert actions(transport, "net.get_text") == []
     payload = actions(transport, "notes.create")[0]["payload"]
     assert payload["text"] == "Not listening right now"
+
+
+def test_euterpe_fallback_ignores_previously_played_local_track_after_idle():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+    euterpe._LAST_LOCAL_TRACK = ("old song", "old artist")
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(artist="Old Artist", title="Old Song")}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text",
+            "idle_text": "Not listening right now",
+            "visibility": "Friends",
+            "_auto_sync": True,
+        },
+    )
+    assert result["ok"] is True
+    assert result.get("skipped") is True
+    assert actions(transport, "notes.create") == []

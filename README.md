@@ -488,7 +488,7 @@ comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`
   enforcement/account risk remains.
 - The SDK availability page (planes of the original 119-item list incorporated in the SDK) is
   at <https://animesh-varma.github.io/Aetherion-SDK/>.
-  (generated from `docs/`; it may lag this README).
+  (served from repo-root `index.html`; it may lag this README).
 
 ## License
 
