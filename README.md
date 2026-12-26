@@ -164,11 +164,13 @@ The example plugins are:
   profile in the app, including private profiles visible to a mutual follower.
 - `examples/plugins/set_note.py` (**Set Note**) — share a note with text, native music search,
   location, GIF, themes or normal colors, audience and comments.
-- `examples/plugins/euterpe.py` (**Euterpe v0.0.1**) — share the latest Last.fm track as a Note
-  using only a Last.fm username and the public community feed at `lfm.xiffy.nl` (no API key or
-  secret). Supports themes, normal `user_led_customization` colors, optional matching music,
-  text/GIF idle fallbacks (Text, GIF, Text + GIF, and theme combinations), `background_work`
-  with host auto-sync, and duplicate-write suppression during auto-sync (`_auto_sync`).
+- `examples/plugins/euterpe.py` (**Euterpe v0.0.1**) — share the current/latest track as a Note.
+  When the device exposes a playing media session (`sdk.media.now_playing()`, `media.read`
+  scope) it uses that immediately without network polling; otherwise it falls back to a Last.fm
+  username and the public community feed at `lfm.xiffy.nl` (no API key or secret). Supports
+  themes, normal `user_led_customization` colors, optional matching music, text/GIF idle
+  fallbacks (Text, GIF, Text + GIF, and theme combinations), `background_work` with host
+  auto-sync, and duplicate-write suppression during auto-sync (`_auto_sync`).
 - `examples/plugins/notes_test.py` — a developer fixture covering the raw Notes parameter
   surface.
 
@@ -266,10 +268,13 @@ apply. Unofficial/custom plugins never get a persisted "don't ask again" option 
 if their hash or scopes change. Hub-reviewed plugins may offer an opt-out for that plugin's
 unchanged updates only; new Hub installs and expanded scopes still prompt.
 
-A Hub manifest may also set `background_sync_seconds` (Euterpe 0.0.1 uses `7`) to let the host
-auto-run a background-capable plugin at a fixed interval while it is enabled and consented.
-Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme/username changes; because GIF picker values are ephemeral, an automatic GIF idle run falls back to text.
-`profile_viewer` and `set_note` remain foreground-only.
+The host also reads the device's current media session (for plugins with `media.read`) and
+triggers background-capable plugins immediately when the playing track changes. A Hub manifest
+may set `background_sync_seconds` (Euterpe uses `60`) as a low-frequency fallback interval; no
+network poll occurs while local now-playing metadata is available. Euterpe's auto mode
+suppresses duplicate Note writes until the track/text/theme/username/source changes; because
+GIF picker values are ephemeral, an automatic GIF idle run falls back to text. `profile_viewer`
+and `set_note` remain foreground-only.
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
 Review custom plugin files before importing, use only plugins you trust, and treat all plugins
@@ -319,7 +324,7 @@ plugins/<id>/manifest.json          # authoritative manifest (title, publisher, 
 bundles/<id>-<version>.py           # reviewed plugin bundle bound by SHA-256
 ```
 
-Initial Hub entries are **Profile Viewer 1.0.0**, **Set Note 1.1.0** and **Euterpe 0.0.1.0**.
+Initial Hub entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0.0.1**.
 The registry and manifest hashes bind each bundle by SHA-256; this is an integrity check, not a
 signature. The Hub is not wired to the app yet: the app's Hub tab is offline/neutral, there is
 no live fetch/install flow, and signature/allowlist verification is not implemented. No plugin
@@ -344,6 +349,9 @@ display. The host classifies this action as `profile.read`.
 - `sdk.net.get_text(url)` (READ) performs a similarly allowlisted, size-capped HTTPS
   plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the public community Last.fm RSS
   feed) and declares that scope via `PLUGIN_PERMISSIONS`.
+- `sdk.media.now_playing()` (READ, `media.read` scope) returns the host's current device media
+  session metadata (`playing`, `track` with title/artist/album/source) captured event-driven
+  from notification-listener media sessions; it avoids network polling when music is playing.
 - `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query behavior. Passing
   `title` and `artist` lets the host try a few normalized query variants and rank candidates by
   title/artist similarity, rejecting covers by other artists; `album` is forwarded for future

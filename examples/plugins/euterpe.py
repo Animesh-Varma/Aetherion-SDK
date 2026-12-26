@@ -28,7 +28,7 @@ PLUGIN_VERSION = "0.0.1"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Update note"
 PLUGIN_PERMISSIONS = {
-    "actions": ["notes.read", "notes.create"],
+    "actions": ["media.read", "notes.read", "notes.create"],
     "network_domains": ["lfm.xiffy.nl"],
     "storage": True,
     "secrets": [],
@@ -300,18 +300,42 @@ def run(
         comments_enabled = bool(options.get("comments_enabled", True))
         auto_sync = bool(options.get("_auto_sync", False))
 
-        if not auto_sync:
-            logger("Checking Last.fm…")
-        net_response = sdk.net.get_text(_lastfm_feed_url(username))
-        if not isinstance(net_response, dict) or net_response.get("status") != "SUCCESS":
-            error = None
-            if isinstance(net_response, dict):
-                error = net_response.get("error_message")
-            raise ValueError(str(error or "Could not reach Last.fm."))
-        data = net_response.get("data") if isinstance(net_response.get("data"), dict) else {}
-        track = _extract_track(data.get("text"))
-        if track is not None and not track.get("artist"):
-            raise ValueError("Last.fm feed returned a track without an artist.")
+        source = "lastfm"
+        track: Optional[Dict[str, Any]] = None
+        media_response = None
+        try:
+            media_response = sdk.media.now_playing()
+        except Exception:
+            media_response = None
+        if isinstance(media_response, dict) and media_response.get("status") == "SUCCESS":
+            media_data = media_response.get("data") if isinstance(media_response.get("data"), dict) else {}
+            raw_track = media_data.get("track") if isinstance(media_data.get("track"), dict) else None
+            if media_data.get("playing") and raw_track is not None:
+                title = str(raw_track.get("title") or "").strip()
+                artist = str(raw_track.get("artist") or "").strip()
+                album = str(raw_track.get("album") or "").strip()
+                if title:
+                    track = {
+                        "title": title,
+                        "artist": artist,
+                        "album": album,
+                        "now_playing": True,
+                        "source": "device",
+                    }
+                    source = "device"
+        if track is None:
+            if not auto_sync:
+                logger("Checking Last.fm…")
+            net_response = sdk.net.get_text(_lastfm_feed_url(username))
+            if not isinstance(net_response, dict) or net_response.get("status") != "SUCCESS":
+                error = None
+                if isinstance(net_response, dict):
+                    error = net_response.get("error_message")
+                raise ValueError(str(error or "Could not reach Last.fm."))
+            data = net_response.get("data") if isinstance(net_response.get("data"), dict) else {}
+            track = _extract_track(data.get("text"))
+            if track is not None:
+                track["source"] = "lastfm"
 
         music: Optional[Dict[str, Any]] = None
         gif: Optional[Dict[str, Any]] = None
@@ -350,6 +374,7 @@ def run(
 
         signature_payload = {
             "username": username,
+            "source": source,
             "track": track,
             "text": text,
             "style_or_color": style,
@@ -382,7 +407,7 @@ def run(
             logger("Looking for the song on Instagram…")
             music_response = sdk.notes.find_music(
                 title=track["title"],
-                artist=track["artist"],
+                artist=track["artist"] or None,
                 album=track.get("album") or None,
             )
             if isinstance(music_response, dict) and music_response.get("status") == "SUCCESS":

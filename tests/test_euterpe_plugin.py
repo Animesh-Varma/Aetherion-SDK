@@ -75,7 +75,7 @@ def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_VERSION == "0.0.1"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
-        "actions": ["notes.read", "notes.create"],
+        "actions": ["media.read", "notes.read", "notes.create"],
         "network_domains": ["lfm.xiffy.nl"],
         "storage": True,
         "secrets": [],
@@ -393,3 +393,43 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     idle_payload = actions(idle_transport, "notes.create")[0]["payload"]
     assert idle_payload["text"] == "Not listening right now"
     assert idle_payload["gif"] is None
+
+
+def test_euterpe_uses_device_now_playing_without_feed_polling():
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {
+                "playing": True,
+                "track": {
+                    "title": "Current Local Song",
+                    "artist": "Local Artist",
+                    "album": "Local Album",
+                    "source": "device",
+                },
+            }, "SUCCESS", None
+        if request["action"] == "notes.find_music":
+            return {"music": MUSIC}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "playing_text": "{title} — {artist}",
+            "attach_music": True,
+            "style": "blue",
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    assert result["playing"] is True
+    assert actions(transport, "net.get_text") == []
+    find_request = actions(transport, "notes.find_music")[0]
+    assert find_request["payload"]["title"] == "Current Local Song"
+    assert find_request["payload"]["artist"] == "Local Artist"
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Current Local Song — Local Artist"
+    assert payload["color"]["activation_type"] == "user_led_customization"
+    assert payload["music"]["audio_asset_id"] == "dummy-asset"
