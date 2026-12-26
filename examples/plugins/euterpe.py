@@ -12,12 +12,18 @@ from aetherion.ui import (
     UIBuilder,
 )
 
-PLUGIN_ID = "lastfm"
-PLUGIN_TITLE = "Last.fm Notes"
-PLUGIN_DESCRIPTION = "Show what you're scrobbling on Instagram Notes, with idle text, GIF and theme fallbacks."
+PLUGIN_ID = "euterpe"
+PLUGIN_TITLE = "Euterpe"
+PLUGIN_DESCRIPTION = "Show what you're scrobbling on Last.fm as an Instagram Note, with idle text, GIF and theme fallbacks."
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Update note"
+PLUGIN_PERMISSIONS = {
+    "actions": ["notes.read", "notes.create"],
+    "network_domains": ["ws.audioscrobbler.com"],
+    "storage": True,
+    "secrets": ["api_key"],
+}
 PLUGIN_CONFIRM_RUN = True
 PLUGIN_CONFIRM_TITLE = "Update your note?"
 PLUGIN_CONFIRM_MESSAGE = "This replaces your current note with your Last.fm activity."

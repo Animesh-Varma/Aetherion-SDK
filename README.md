@@ -127,7 +127,13 @@ username and open the profile in the app), `examples/plugins/set_note.py`
 color/style, audience and comments) and `examples/plugins/lastfm.py` (Last.fm
 now-playing notes with idle text/GIF/theme fallbacks).
 `examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
-parameter surface.
+parameter surface. The app treats its app-owned manifest / Hub manifest as the
+authority for plugin title, version, publisher, verification and scopes;
+`PLUGIN_TITLE` / `PLUGIN_VERSION` / `PLUGIN_AUTHOR` are not trusted for display.
+Local unofficial plugins may declare scopes with ``PLUGIN_PERMISSIONS`` (a dict
+of ``actions``, ``network_domains``, ``storage`` and ``secrets``) for the
+host-side consent sheet and scope enforcement; in-process Python plugins are
+not a sandbox.
 
 A plugin module must declare version and display metadata in Python and expose
 two top-level callables:
@@ -205,8 +211,8 @@ profile data for the app to display.
 
 - `sdk.net.get_json(url)` (READ) performs an allowlisted HTTPS JSON GET through
   the host's external network policy. The host does not log URLs, query
-  strings, API keys or response bodies. The Last.fm plugin uses
-  `ws.audioscrobbler.com`.
+  strings, API keys or response bodies. The Euterpe plugin uses
+  `ws.audioscrobbler.com` and declares permissions via `PLUGIN_PERMISSIONS`.
 - `sdk.notes.find_music(query)` (READ) searches Instagram music for a matching
   song and returns a music payload that can be passed to
   `sdk.notes.create(music=...)`.

@@ -6,11 +6,11 @@ from urllib.parse import parse_qs, urlparse
 from aetherion import AetherionSDK as ATSDK
 from aetherion.core.transport import BaseTransport
 
-PLUGIN_PATH = Path(__file__).resolve().parents[1] / "examples" / "plugins" / "lastfm.py"
+PLUGIN_PATH = Path(__file__).resolve().parents[1] / "examples" / "plugins" / "euterpe.py"
 
 
 def load_plugin():
-    spec = importlib.util.spec_from_file_location("aetherion_example_lastfm", PLUGIN_PATH)
+    spec = importlib.util.spec_from_file_location("aetherion_example_euterpe", PLUGIN_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -65,10 +65,16 @@ MUSIC = {
 
 
 def test_lastfm_metadata_and_schema():
-    assert lastfm.PLUGIN_ID == "lastfm"
-    assert lastfm.PLUGIN_TITLE == "Last.fm Notes"
+    assert lastfm.PLUGIN_ID == "euterpe"
+    assert lastfm.PLUGIN_TITLE == "Euterpe"
     assert lastfm.PLUGIN_VERSION == "1.0.0"
     assert lastfm.PLUGIN_AUTHOR == "Animesh Varma"
+    assert lastfm.PLUGIN_PERMISSIONS == {
+        "actions": ["notes.read", "notes.create"],
+        "network_domains": ["ws.audioscrobbler.com"],
+        "storage": True,
+        "secrets": ["api_key"],
+    }
     assert lastfm.PLUGIN_CONFIRM_RUN is True
     schema = lastfm.build_ui().to_schema()
     settings = schema["settings"]

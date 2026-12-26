@@ -60,6 +60,14 @@ def metadata_from_module(module: Any, fallback_name: str = "") -> Dict[str, Any]
         "version": str(getattr(module, "PLUGIN_VERSION")),
         "author": str(getattr(module, "PLUGIN_AUTHOR")),
     }
+    raw_permissions = getattr(module, "PLUGIN_PERMISSIONS", None)
+    if isinstance(raw_permissions, dict):
+        info["permissions"] = {
+            "actions": [str(item) for item in raw_permissions.get("actions", []) if str(item)],
+            "network_domains": [str(item) for item in raw_permissions.get("network_domains", []) if str(item)],
+            "storage": bool(raw_permissions.get("storage", False)),
+            "secrets": [str(item) for item in raw_permissions.get("secrets", []) if str(item)],
+        }
     for name, key in (
         ("PLUGIN_ACTION_LABEL", "action_label"),
         ("PLUGIN_CONFIRM_RUN", "confirm_run"),

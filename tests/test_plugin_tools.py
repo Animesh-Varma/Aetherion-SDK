@@ -17,8 +17,9 @@ def test_compile_plugins_writes_manifest_and_pyc(tmp_path):
     assert entries["set_note"]["version"] == "1.0.0"
     assert entries["set_note"]["author"] == "Animesh Varma"
     assert entries["set_note"]["confirm_run"] is True
-    assert "lastfm" in entries
-    assert entries["lastfm"]["author"] == "Animesh Varma"
+    assert "euterpe" in entries
+    assert entries["euterpe"]["title"] == "Euterpe"
+    assert entries["euterpe"]["author"] == "Animesh Varma"
     assert (out / "profile_viewer.pyc").is_file()
     assert (out / "set_note.pyc").is_file()
     written = json.loads((out / "manifest.json").read_text())
