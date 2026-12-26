@@ -16,7 +16,7 @@ def load_plugin():
     return module
 
 
-lastfm = load_plugin()
+euterpe = load_plugin()
 
 
 class ScriptedTransport(BaseTransport):
@@ -64,19 +64,19 @@ MUSIC = {
 }
 
 
-def test_lastfm_metadata_and_schema():
-    assert lastfm.PLUGIN_ID == "euterpe"
-    assert lastfm.PLUGIN_TITLE == "Euterpe"
-    assert lastfm.PLUGIN_VERSION == "1.0.0"
-    assert lastfm.PLUGIN_AUTHOR == "Animesh Varma"
-    assert lastfm.PLUGIN_PERMISSIONS == {
+def test_euterpe_metadata_and_schema():
+    assert euterpe.PLUGIN_ID == "euterpe"
+    assert euterpe.PLUGIN_TITLE == "Euterpe"
+    assert euterpe.PLUGIN_VERSION == "1.0.0"
+    assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
+    assert euterpe.PLUGIN_PERMISSIONS == {
         "actions": ["notes.read", "notes.create"],
         "network_domains": ["ws.audioscrobbler.com"],
         "storage": True,
         "secrets": ["api_key"],
     }
-    assert lastfm.PLUGIN_CONFIRM_RUN is True
-    schema = lastfm.build_ui().to_schema()
+    assert euterpe.PLUGIN_CONFIRM_RUN is True
+    schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
         "api_key", "username", "playing_text", "attach_music", "style",
@@ -90,7 +90,7 @@ def test_lastfm_metadata_and_schema():
     json.dumps(schema)
 
 
-def test_lastfm_playing_with_music_attachment():
+def test_euterpe_playing_with_music_attachment():
     def handler(request):
         if request["action"] == "net.get_json":
             return {"json": playing_payload(True)}, "SUCCESS", None
@@ -101,7 +101,7 @@ def test_lastfm_playing_with_music_attachment():
     transport = ScriptedTransport(handler)
     sdk = ATSDK(transport=transport)
     logs = []
-    result = lastfm.run(
+    result = euterpe.run(
         sdk,
         {
             "api_key": "dummy-api-key",
@@ -148,7 +148,7 @@ def test_lastfm_playing_with_music_attachment():
     assert all("dummy-api-key" not in line for line in logs)
 
 
-def test_lastfm_playing_falls_back_to_text_and_style_without_music():
+def test_euterpe_playing_falls_back_to_text_and_style_without_music():
     def handler(request):
         if request["action"] == "net.get_json":
             return {"json": playing_payload(True)}, "SUCCESS", None
@@ -157,7 +157,7 @@ def test_lastfm_playing_falls_back_to_text_and_style_without_music():
         return {}, "SUCCESS", None
 
     sdk = ATSDK(transport=ScriptedTransport(handler))
-    result = lastfm.run(
+    result = euterpe.run(
         sdk,
         {
             "api_key": "dummy-api-key",
@@ -177,7 +177,7 @@ def test_lastfm_playing_falls_back_to_text_and_style_without_music():
     assert payload["color"]["background_color_hex"] == "#9fe8ee"
 
 
-def test_lastfm_idle_text_gif_and_theme_modes():
+def test_euterpe_idle_text_gif_and_theme_modes():
     def handler(request):
         if request["action"] == "net.get_json":
             return {"json": playing_payload(False)}, "SUCCESS", None
@@ -185,7 +185,7 @@ def test_lastfm_idle_text_gif_and_theme_modes():
 
     # Text + theme
     sdk = ATSDK(transport=ScriptedTransport(handler))
-    result = lastfm.run(
+    result = euterpe.run(
         sdk,
         {
             "api_key": "dummy-api-key",
@@ -204,7 +204,7 @@ def test_lastfm_idle_text_gif_and_theme_modes():
 
     # GIF + theme
     sdk = ATSDK(transport=ScriptedTransport(handler))
-    result = lastfm.run(
+    result = euterpe.run(
         sdk,
         {
             "api_key": "dummy-api-key",
@@ -224,9 +224,9 @@ def test_lastfm_idle_text_gif_and_theme_modes():
     assert payload["text"] == "Idle caption"
 
 
-def test_lastfm_validation_and_errors():
+def test_euterpe_validation_and_errors():
     sdk = ATSDK(transport=ScriptedTransport(lambda r: ({}, "SUCCESS", None)))
-    missing = lastfm.run(sdk, {"username": "synthetic_user"})
+    missing = euterpe.run(sdk, {"username": "synthetic_user"})
     assert missing["ok"] is False
     assert "api key" in missing["error"].lower()
     assert actions(sdk.transport, "net.get_json") == []
@@ -235,7 +235,7 @@ def test_lastfm_validation_and_errors():
         return {"json": {"error": 6, "message": "User not found"}}, "SUCCESS", None
 
     err_sdk = ATSDK(transport=ScriptedTransport(error_handler))
-    invalid = lastfm.run(
+    invalid = euterpe.run(
         err_sdk,
         {"api_key": "dummy-api-key", "username": "synthetic_user", "idle_mode": "Text", "idle_text": "x"},
     )

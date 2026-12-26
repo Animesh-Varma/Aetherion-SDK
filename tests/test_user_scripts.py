@@ -90,6 +90,18 @@ def test_plugin_metadata_is_declared_in_python():
     assert set_note.PLUGIN_AUTHOR == "Animesh Varma"
     assert set_note.PLUGIN_CONFIRM_RUN is True
     assert profile_viewer.PLUGIN_AUTHOR == "Animesh Varma"
+    assert profile_viewer.PLUGIN_PERMISSIONS == {
+        "actions": ["profile.read"],
+        "network_domains": [],
+        "storage": False,
+        "secrets": [],
+    }
+    assert set_note.PLUGIN_PERMISSIONS == {
+        "actions": ["notes.create"],
+        "network_domains": [],
+        "storage": True,
+        "secrets": [],
+    }
 
 
 def test_profile_viewer_schema_declares_username_only():

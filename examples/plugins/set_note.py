@@ -24,6 +24,12 @@ PLUGIN_DESCRIPTION = "Share a note with text, music, location, GIF, color and au
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Share note"
+PLUGIN_PERMISSIONS = {
+    "actions": ["notes.create"],
+    "network_domains": [],
+    "storage": True,
+    "secrets": [],
+}
 PLUGIN_CONFIRM_RUN = True
 PLUGIN_CONFIRM_TITLE = "Share this note?"
 PLUGIN_CONFIRM_MESSAGE = "This replaces your current note on the account."

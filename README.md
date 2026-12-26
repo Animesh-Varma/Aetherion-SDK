@@ -117,26 +117,51 @@ assert schema["settings"]["target"]["persistent"] is False
 
 An Aetherion plugin is a standalone Python module (a `.py` file, or a
 precompiled `.pyc` bundle produced by the SDK) inside the app's `plugins/`
-package. The Plugins manager lists installed plugins from their Python
-metadata, shows their version, can disable/enable them, and opens the
-host-rendered settings form declared by `build_ui()`. The host renders only
-what the plugin declares and executes only `run()` with the collected fields.
-The bundled plugins are `examples/plugins/profile_viewer.py` (look up a
-username and open the profile in the app), `examples/plugins/set_note.py`
-(share a note with text, music search, location search, GIF search,
-color/style, audience and comments) and `examples/plugins/lastfm.py` (Last.fm
-now-playing notes with idle text/GIF/theme fallbacks).
+package. The Plugins manager hosts the plugin's own settings form declared by
+`build_ui()`, renders only what the plugin declares, and executes only `run()`
+with the collected fields. The bundled plugins are
+`examples/plugins/profile_viewer.py` (look up a username and open the profile
+in the app), `examples/plugins/set_note.py` (share a note with text, music
+search, location search, GIF search, color/style, audience and comments) and
+`examples/plugins/euterpe.py` (the **Euterpe** plugin for Last.fm now-playing
+notes with idle text/GIF/theme fallbacks).
 `examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
-parameter surface. The app treats its app-owned manifest / Hub manifest as the
-authority for plugin title, version, publisher, verification and scopes;
-`PLUGIN_TITLE` / `PLUGIN_VERSION` / `PLUGIN_AUTHOR` are not trusted for display.
-Local unofficial plugins may declare scopes with ``PLUGIN_PERMISSIONS`` (a dict
-of ``actions``, ``network_domains``, ``storage`` and ``secrets``) for the
-host-side consent sheet and scope enforcement; in-process Python plugins are
-not a sandbox.
+parameter surface.
 
-A plugin module must declare version and display metadata in Python and expose
-two top-level callables:
+### Metadata authority and scopes
+
+Python constants such as `PLUGIN_TITLE`, `PLUGIN_VERSION`, `PLUGIN_AUTHOR` and
+`PLUGIN_ID` are convenience values for local development and the SDK compile
+tool. **The app does not trust them for display, versioning, authorship or
+verification.** Instead:
+
+- **Bundled plugins** are described by the app-owned manifest
+  (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a
+  quiet **Built-in** badge with the manifest publisher.
+- **Hub plugins** are described by the authoritative manifest fetched from the
+  Aetherion Hub registry for the plugin bundle. The host verifies the bundle
+  hash against that manifest; a plugin's own constants cannot claim another
+  author or verified status. When the Hub is online, Hub-reviewed plugins show
+  **Hub reviewed** with an accessibility label stating what that means (an
+  authoritative listing, not a security guarantee). The Hub is not online in
+  this build, so no plugin currently gets that label.
+- **Unofficial/custom plugins** imported from a local file show
+  **Unofficial — at your own risk**, no publisher/version from Python constants,
+  and the bundle's SHA-256 file hash.
+
+Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` (a dict with
+`actions`, `network_domains`, `storage` and `secrets` lists/bool). The host
+shows those scopes in an install/enable consent sheet and enforces the granted
+actions and network hosts; for Hub plugins the authoritative manifest's scopes
+apply. Bundled `profile_viewer` uses `profile.read`, `set_note` uses
+`notes.create`, and Euterpe uses `notes.read`, `notes.create`,
+`ws.audioscrobbler.com`, settings storage and the `api_key` secret. In-process
+Python plugins are **not sandboxed** and run with the app process's access;
+review custom plugin files before importing. Disabling or deleting a plugin
+revokes its consent and removes its stored secrets.
+
+A plugin module must expose two top-level callables (metadata constants are
+optional and only used for local dev/compile tooling):
 
 ```python
 PLUGIN_ID = "my_plugin"
@@ -144,7 +169,13 @@ PLUGIN_TITLE = "My Plugin"
 PLUGIN_DESCRIPTION = "What this plugin does."
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_AUTHOR = "Author Name"
-PLUGIN_ACTION_LABEL = "Run"          # optional UI label
+PLUGIN_ACTION_LABEL = "Run"          # optional local dev label
+PLUGIN_PERMISSIONS = {              # scopes for consent/enforcement
+    "actions": ["notes.create"],
+    "network_domains": [],
+    "storage": True,
+    "secrets": [],
+}
 PLUGIN_CONFIRM_RUN = False           # optional pre-run confirmation dialog
 PLUGIN_CONFIRM_TITLE = ""            # optional dialog title
 PLUGIN_CONFIRM_MESSAGE = ""          # optional dialog message
@@ -196,10 +227,12 @@ aetherion-plugins compile examples/plugins build/plugins
 ```
 
 The command compiles each plugin `.py` to a source-less `.pyc` file in the
-output directory and writes `manifest.json` with each plugin's declared
-metadata (id, title, description, version, confirmation settings, file name).
-The host can discover plugins from that manifest and import the compiled
-modules; the hub repository (not online yet) will serve the same bundle format.
+output directory and writes a local `manifest.json` with each plugin's
+self-reported metadata (id, title, description, version, confirmation settings,
+file name) plus declared permissions. That local manifest is dev tooling and
+is not authoritative for display or trust; the app uses its own bundled
+manifest or the Hub manifest for the bundle. The hub repository (not online
+yet) will serve authoritative manifests and compiled bundles.
 
 ## Profile API
 
