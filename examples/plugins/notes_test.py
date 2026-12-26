@@ -9,7 +9,12 @@ supply real values in the UI at runtime.
 """
 from typing import Any, Callable, Dict, Optional
 
-from aetherion.scripts import ScriptLogger
+from aetherion.plugins import PluginLogger
+PLUGIN_ID = "notes_test"
+PLUGIN_TITLE = "Notes Test"
+PLUGIN_DESCRIPTION = "Developer fixture covering all Notes options."
+PLUGIN_VERSION = "0.1.0"
+PLUGIN_ACTION_LABEL = "Run notes test"
 from aetherion.ui import (
     BoolField,
     DropdownField,
@@ -340,7 +345,7 @@ def run(
 ) -> Dict[str, Any]:
     """Run the selected Notes action and return a JSON-serializable summary."""
     options = options or {}
-    logger = ScriptLogger(sdk, log)
+    logger = PluginLogger(sdk, log)
     mode = _text(options, "mode").lower() or "read_profile"
     try:
         if mode not in MODES:

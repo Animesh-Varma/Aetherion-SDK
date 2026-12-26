@@ -7,20 +7,20 @@ import pytest
 from aetherion import AetherionSDK as ATSDK
 from aetherion.core.transport import BaseTransport
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "examples" / "scripts"
+PLUGINS_DIR = Path(__file__).resolve().parents[1] / "examples" / "plugins"
 
 
-def load_script(name):
+def load_plugin(name):
     spec = importlib.util.spec_from_file_location(
-        "aetherion_example_" + name, SCRIPTS_DIR / f"{name}.py"
+        "aetherion_example_" + name, PLUGINS_DIR / f"{name}.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-profile_viewer = load_script("profile_viewer")
-set_note = load_script("set_note")
+profile_viewer = load_plugin("profile_viewer")
+set_note = load_plugin("set_note")
 
 
 class RecordingTransport(BaseTransport):
@@ -51,9 +51,48 @@ def actions(transport, name=None):
     return [request for request in transport.requests if request["action"] == name]
 
 
+MUSIC_FIELD = {
+    "title": "Synthetic Track",
+    "display_artist": "Synthetic Artist",
+    "cover_artwork_uri": "https://example.invalid/art.jpg",
+    "start_time": 1200,
+    "duration": 30000,
+    "audio_asset_id": "dummy-asset-id",
+    "audio_cluster_id": "dummy-cluster-id",
+    "audio_apply_source": 15,
+    "browse_session_id": "dummy-browse-session-id",
+    "alacorn_session_id": "dummy-alacorn-session-id",
+    "selected_lyrics": "dummy lyric line",
+}
+LOCATION_FIELD = {
+    "location_id": "dummy-place-id",
+    "location_id_type": "META_PLACE_ID",
+    "latitude": 12.345,
+    "longitude": -67.89,
+    "name": "Synthetic Place",
+    "subtitle": "Synthetic City",
+}
+GIF_FIELD = {
+    "gif_media_id": "dummy-gif-media-id",
+    "is_sticker": True,
+    "title": "Synthetic GIF",
+    "preview_url": "https://example.invalid/gif.gif",
+}
+
+
+def test_plugin_metadata_is_declared_in_python():
+    assert profile_viewer.PLUGIN_ID == "profile_viewer"
+    assert profile_viewer.PLUGIN_TITLE == "Profile Viewer"
+    assert profile_viewer.PLUGIN_VERSION == "1.0.0"
+    assert set_note.PLUGIN_ID == "set_note"
+    assert set_note.PLUGIN_TITLE == "Set Note"
+    assert set_note.PLUGIN_VERSION == "1.0.0"
+    assert set_note.PLUGIN_CONFIRM_RUN is True
+
+
 def test_profile_viewer_schema_declares_username_only():
     schema = profile_viewer.build_ui().to_schema()
-    assert schema["plugin_title"] == "View profile"
+    assert schema["plugin_title"] == "Profile Viewer"
     assert set(schema["settings"]) == {"username"}
     username = schema["settings"]["username"]
     assert username["type"] == "string"
@@ -62,19 +101,29 @@ def test_profile_viewer_schema_declares_username_only():
     json.dumps(schema)
 
 
-def test_set_note_schema_uses_native_music_picker_and_friendly_choices():
+def test_set_note_schema_exposes_full_composer_options():
     schema = set_note.build_ui().to_schema()
-    assert schema["plugin_title"] == "Set note"
+    assert schema["plugin_title"] == "Set Note"
     settings = schema["settings"]
-    assert set(settings) == {"text", "music", "visibility"}
+    assert set(settings) == {
+        "text", "music", "location", "gif", "style", "visibility", "comments_enabled"
+    }
     assert settings["text"]["type"] == "string"
-    assert settings["text"]["persistent"] is False
     assert settings["music"]["type"] == "music_picker"
     assert settings["music"]["persistent"] is False
+    assert settings["location"]["type"] == "location_picker"
+    assert settings["gif"]["type"] == "gif_picker"
+    assert settings["style"]["type"] == "style_picker"
+    style_ids = [item["id"] for item in settings["style"]["styles"]]
+    assert style_ids == ["default", "mint", "sky", "blush", "disco"]
+    assert settings["style"]["default"] == "default"
+    assert settings["style"]["persistent"] is False
     assert settings["visibility"]["type"] == "dropdown"
     assert settings["visibility"]["options"] == ["Friends", "Close friends"]
     assert settings["visibility"]["default"] == "Friends"
     assert settings["visibility"]["persistent"] is True
+    assert settings["comments_enabled"]["type"] == "bool"
+    assert settings["comments_enabled"]["default"] is True
     json.dumps(schema)
 
 
@@ -87,9 +136,7 @@ def test_profile_viewer_calls_read_action_and_returns_profile():
     }
     sdk, transport = make_sdk(data={"profile": profile})
     logs = []
-    result = profile_viewer.run(
-        sdk, {"username": "  @synthetic_user "}, log=logs.append
-    )
+    result = profile_viewer.run(sdk, {"username": "  @synthetic_user "}, log=logs.append)
     assert result["ok"] is True
     assert result["view"] == "profile"
     assert result["profile"] == profile
@@ -127,43 +174,36 @@ def test_set_note_text_uses_friends_visibility_and_default_style():
     logs = []
     result = set_note.run(
         sdk,
-        {"text": "Synthetic note", "visibility": "Friends", "music": None},
+        {"text": "Synthetic note", "visibility": "Friends", "style": "default"},
         log=logs.append,
     )
     assert result["ok"] is True
     assert result["action"] == "notes.create"
     assert result["has_music"] is False
+    assert result["has_location"] is False
+    assert result["has_gif"] is False
+    assert result["has_style"] is False
     request = actions(transport, "notes.create")[0]
     assert request["action_type"] == "WRITE"
     payload = request["payload"]
     assert payload["text"] == "Synthetic note"
     assert payload["color"] == "default"
     assert payload["music"] is None
+    assert payload["location"] is None
+    assert payload["gif"] is None
     assert payload["visibility"] == "FRIENDS"
+    assert payload["comments_enabled"] is True
     assert logs
     assert all("Synthetic note" not in line for line in logs)
 
 
 def test_set_note_music_payload_is_clean_and_maps_close_friends():
-    music_field_value = {
-        "title": "Synthetic Track",
-        "display_artist": "Synthetic Artist",
-        "cover_artwork_uri": "https://example.invalid/art.jpg",
-        "start_time": 1200,
-        "duration": 30000,
-        "audio_asset_id": "dummy-asset-id",
-        "audio_cluster_id": "dummy-cluster-id",
-        "audio_apply_source": 15,
-        "browse_session_id": "dummy-browse-session-id",
-        "alacorn_session_id": "dummy-alacorn-session-id",
-        "selected_lyrics": "dummy lyric line",
-    }
     sdk, transport = make_sdk()
     result = set_note.run(
         sdk,
         {
             "text": "Synthetic caption",
-            "music": music_field_value,
+            "music": MUSIC_FIELD,
             "visibility": "Close friends",
         },
     )
@@ -186,6 +226,75 @@ def test_set_note_music_payload_is_clean_and_maps_close_friends():
     assert "title" not in payload["music"]
 
 
+def test_set_note_location_payload():
+    sdk, transport = make_sdk()
+    result = set_note.run(
+        sdk,
+        {"text": "", "location": LOCATION_FIELD, "visibility": "Friends"},
+    )
+    assert result["ok"] is True
+    assert result["has_location"] is True
+    assert result["color"] == "location"
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["color"] == 5
+    assert payload["location"] == {
+        "location_id": "dummy-place-id",
+        "location_id_type": "META_PLACE_ID",
+        "latitude": 12.345,
+        "longitude": -67.89,
+    }
+    assert "name" not in payload["location"]
+
+
+def test_set_note_gif_payload():
+    sdk, transport = make_sdk()
+    result = set_note.run(
+        sdk,
+        {"text": "", "gif": GIF_FIELD, "visibility": "Friends"},
+    )
+    assert result["ok"] is True
+    assert result["has_gif"] is True
+    assert result["color"] == "gif"
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["color"] == 11
+    assert payload["gif"] == {"gif_media_id": "dummy-gif-media-id", "is_sticker": True}
+
+
+def test_set_note_style_text_and_gif_combo():
+    sdk, transport = make_sdk()
+    text_result = set_note.run(
+        sdk,
+        {"text": "Colored note", "style": "mint", "visibility": "Friends"},
+    )
+    assert text_result["ok"] is True
+    assert text_result["has_style"] is True
+    text_payload = actions(transport, "notes.create")[0]["payload"]
+    assert text_payload["color"] == {
+        "text_color_hex": "#132020",
+        "secondary_text_color_hex": "#132020",
+        "background_color_hex": "#81fa8d",
+        "activation_type": "eoy_2026_battery",
+    }
+
+    gif_sdk, gif_transport = make_sdk()
+    gif_result = set_note.run(
+        gif_sdk,
+        {"text": "Caption", "gif": GIF_FIELD, "style": "disco", "visibility": "Friends"},
+    )
+    assert gif_result["ok"] is True
+    gif_payload = actions(gif_transport, "notes.create")[0]["payload"]
+    assert gif_payload["color"] == {
+        "text_color_hex": "#132020",
+        "secondary_text_color_hex": "#132020",
+        "background_color_hex": "#ff3fd5",
+        "activation_type": "eoy_2026_disco_ball",
+    }
+    assert gif_payload["gif"] == {
+        "gif_media_id": "dummy-gif-media-id",
+        "is_sticker": True,
+    }
+
+
 def test_set_note_music_only_and_validation_errors():
     music = {
         "start_time": 0,
@@ -206,7 +315,7 @@ def test_set_note_music_only_and_validation_errors():
     empty_sdk, empty_transport = make_sdk()
     empty = set_note.run(empty_sdk, {"text": "  ", "music": None})
     assert empty["ok"] is False
-    assert "text" in empty["error"].lower() or "song" in empty["error"].lower()
+    assert "note" in empty["error"].lower() or "add music" in empty["error"].lower()
     assert actions(empty_transport, "notes.create") == []
 
     bad_music_sdk, bad_music_transport = make_sdk()
@@ -223,6 +332,44 @@ def test_set_note_music_only_and_validation_errors():
     assert bad_visibility["ok"] is False
     assert "visibility" in bad_visibility["error"].lower() or "share with" in bad_visibility["error"].lower()
     assert actions(bad_visibility_transport, "notes.create") == []
+
+
+def test_set_note_rejects_conflicting_attachments_and_style_combo():
+    sdk, transport = make_sdk()
+    conflict = set_note.run(
+        sdk,
+        {
+            "text": "Hello",
+            "music": MUSIC_FIELD,
+            "location": LOCATION_FIELD,
+            "visibility": "Friends",
+        },
+    )
+    assert conflict["ok"] is False
+    assert "one of music" in conflict["error"].lower()
+    assert actions(transport, "notes.create") == []
+
+    style_music_sdk, style_music_transport = make_sdk()
+    style_music = set_note.run(
+        style_music_sdk,
+        {"text": "Hello", "music": MUSIC_FIELD, "style": "mint", "visibility": "Friends"},
+    )
+    assert style_music["ok"] is False
+    assert "styles" in style_music["error"].lower()
+    assert actions(style_music_transport, "notes.create") == []
+
+    bad_location_sdk, bad_location_transport = make_sdk()
+    bad_location = set_note.run(
+        bad_location_sdk,
+        {"text": "Hello", "location": {"location_id": "place-only", "latitude": 1.0}},
+    )
+    assert bad_location["ok"] is False
+    assert actions(bad_location_transport, "notes.create") == []
+
+    bad_gif_sdk, bad_gif_transport = make_sdk()
+    bad_gif = set_note.run(bad_gif_sdk, {"text": "Hello", "gif": {"is_sticker": True}})
+    assert bad_gif["ok"] is False
+    assert actions(bad_gif_transport, "notes.create") == []
 
 
 def test_set_note_reports_host_failure():

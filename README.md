@@ -72,20 +72,32 @@ field dict (`type`, `label`, `default` except OAuth, `description`,
 where applicable).
 
 All field classes (`BoolField`, `IntField`, `StringField`, `DropdownField`,
-`OAuthField`, `MusicPickerField`) accept an optional `persistent: bool = False`
+`OAuthField`, `MusicPickerField`, `LocationPickerField`, `GifPickerField`,
+`StylePickerField`) accept an optional `persistent: bool = False`
 keyword at the end of their constructors; existing positional calls keep
 working. A field with `persistent=True` asks the host to store the user's value
 and restore it on the next render instead of resetting to `default`.
-Non-persistent fields reset to their default. Scripts should not mark secrets
+Non-persistent fields reset to their default. Plugins should not mark secrets
 or one-shot IDs as persistent; `MusicPickerField` is intended to stay
 non-persistent because its value carries picker session data.
 
-`MusicPickerField` (`type: "music_picker"`) renders as a host-provided music
-picker. When a song is selected, the option value is a dict with the fields
-needed by `sdk.notes.create(music=...)` (`start_time`, `duration`,
-`audio_asset_id`, `audio_cluster_id`, `audio_apply_source`, `browse_session_id`,
-`alacorn_session_id`, optional `selected_lyrics`, plus display metadata); when
-empty it is absent/`None`.
+Picker field types are rendered natively by the host app:
+
+- `MusicPickerField` (`type: "music_picker"`) opens the music picker with
+  suggestions and song search. The selected value is a dict with the fields
+  needed by `sdk.notes.create(music=...)` (`start_time`, `duration`,
+  `audio_asset_id`, `audio_cluster_id`, `audio_apply_source`, `browse_session_id`,
+  `alacorn_session_id`, optional `selected_lyrics`, plus display metadata).
+- `LocationPickerField` (`type: "location_picker"`) opens place search and
+  returns `location_id`, `location_id_type`, `latitude`, `longitude` plus
+  display metadata.
+- `GifPickerField` (`type: "gif_picker"`) opens GIF search and returns
+  `gif_media_id`, optional `is_sticker`, plus display metadata.
+- `StylePickerField` (`type: "style_picker"`, `styles: [...]`) renders a swatch
+  picker and returns the selected option id. Each option dict has `id`,
+  `label`, `background_hex`, `text_hex` (and optional extra display keys).
+  Picker selections carry one-shot session state and are treated as ephemeral
+  by the host.
 
 ```python
 ui = UIBuilder(
@@ -101,18 +113,39 @@ assert schema["settings"]["mode"]["persistent"] is True
 assert schema["settings"]["target"]["persistent"] is False
 ```
 
-## Scripts tab contract
+## Plugin contract
 
-An app-hosted script is a standalone Python module (a single `.py` file) that
-the Android app loads inside its Python runtime and drives with the SDK. The
-host renders only what the script declares and executes only its `run`
-function with the values collected from the rendered fields. The app's first
-user scripts are `examples/scripts/profile_viewer.py` (look up a username and
-open the profile in the app) and `examples/scripts/set_note.py` (share a note
-with text and an optional song). `examples/scripts/notes_test.py` is a
-developer fixture covering the full Notes parameter surface.
+An Aetherion plugin is a standalone Python module (a `.py` file, or a
+precompiled `.pyc` bundle produced by the SDK) inside the app's `plugins/`
+package. The Plugins manager lists installed plugins from their Python
+metadata, shows their version, can disable/enable them, and opens the
+host-rendered settings form declared by `build_ui()`. The host renders only
+what the plugin declares and executes only `run()` with the collected fields.
+The first plugins are `examples/plugins/profile_viewer.py` (look up a username
+and open the profile in the app) and `examples/plugins/set_note.py` (share a
+note with text, music search, location search, GIF search, color/style,
+audience and comments). `examples/plugins/notes_test.py` is a developer
+fixture covering the raw Notes parameter surface.
 
-A script module must expose two top-level callables:
+A plugin module must declare version and display metadata in Python and expose
+two top-level callables:
+
+```python
+PLUGIN_ID = "my_plugin"
+PLUGIN_TITLE = "My Plugin"
+PLUGIN_DESCRIPTION = "What this plugin does."
+PLUGIN_VERSION = "1.0.0"
+PLUGIN_ACTION_LABEL = "Run"          # optional UI label
+PLUGIN_CONFIRM_RUN = False           # optional pre-run confirmation dialog
+PLUGIN_CONFIRM_TITLE = ""            # optional dialog title
+PLUGIN_CONFIRM_MESSAGE = ""          # optional dialog message
+
+def build_ui():
+    ...  # return UIBuilder(...) or a schema dict
+
+def run(sdk, options, log=None):
+    ...  # return a small JSON-serializable dict with ok/error
+```
 
 - `build_ui() -> UIBuilder` (or a schema dict with the same keys): called with
   no arguments to render the form. Each key in `settings` is an option name.
@@ -124,36 +157,46 @@ A script module must expose two top-level callables:
   values arrive as strings, booleans as booleans, and numeric text fields as
   strings unless declared as `IntField`. Missing keys should fall back to the
   field defaults. `sdk` is constructed by the app with a host transport that
-  dispatches SDK actions (for example `notes.*` actions to the host's Notes
-  handler); scripts must not create transports, open sockets, or hardcode
-  account IDs or credentials. Return a small JSON-serializable dict for the
-  UI, including `ok` (bool) and `error` (string) when `ok` is false.
+  dispatches SDK actions; plugins must not create transports, open sockets, or
+  hardcode account IDs or credentials. Return a small JSON-serializable dict
+  for the UI, including `ok` (bool) and `error` (string) when `ok` is false.
 
 Logging: the optional `log` argument is a `Callable[[str], None]` that appends
-to the Scripts tab log panel. The helper `aetherion.scripts.ScriptLogger(sdk,
+to the Plugins activity panel. The helper `aetherion.plugins.PluginLogger(sdk,
 log)` is callable and forwards each message to both the callback and
-`sdk.misc.log_info`, so the message reaches the in-app log view and the host
-log stream. Scripts should log short status lines and errors, not secrets.
+`sdk.misc.log_info`. Plugins should log short status lines and errors, not
+secrets. The old `aetherion.scripts.ScriptLogger` name remains as a compatible
+alias.
 
 Errors: validate inputs (dropdown values, numeric conversions, required
 combinations) and, on expected validation or SDK errors, log the message and
-return `{"ok": False, "mode": ..., "error": "..."}` instead of crashing. If a
-host response has a non-`SUCCESS` status, report it as `ok: False` with the
-host error. Unexpected exceptions may propagate to the app host, which logs
-and displays them.
+return `{"ok": False, "error": "..."}` instead of crashing. If a host response
+has a non-`SUCCESS` status, report it as `ok: False` with the host error.
+Unexpected exceptions may propagate to the app host, which logs and displays
+them.
 
-Example `examples/scripts/notes_test.py` covers all Notes parameters: `mode`
-(`read_inbox_tray`, `read_profile`, `create`, `delete`), read targets/scope,
-create text/visibility/color (default, custom hex fields, activation types,
-named styles), music, GIF, location, comments, and delete `note_id`. It is a
-synthetic fixture with no real account data and is not listed in the app's
-user-facing Scripts tab.
+### Compiling plugins
+
+The app can bundle `.py` plugin files directly, or precompiled plugin bundles
+built with the SDK command:
+
+```bash
+python -m aetherion.plugin_tools compile examples/plugins build/plugins
+# or, when the package is installed:
+aetherion-plugins compile examples/plugins build/plugins
+```
+
+The command compiles each plugin `.py` to a source-less `.pyc` file in the
+output directory and writes `manifest.json` with each plugin's declared
+metadata (id, title, description, version, confirmation settings, file name).
+The host can discover plugins from that manifest and import the compiled
+modules; the hub repository (not online yet) will serve the same bundle format.
 
 ## Profile API
 
 `profile.get(username)` (READ) returns the host profile-view payload for the
-profile viewer. `profile_viewer.py` uses it and returns the profile data for
-the app to display.
+profile viewer. `examples/plugins/profile_viewer.py` uses it and returns the
+profile data for the app to display.
 
 ## Notes API
 

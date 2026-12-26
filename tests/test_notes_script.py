@@ -7,7 +7,7 @@ import pytest
 from aetherion import AetherionSDK as ATSDK
 from aetherion.core.transport import BaseTransport
 
-SCRIPT_PATH = Path(__file__).resolve().parents[1] / "examples" / "scripts" / "notes_test.py"
+SCRIPT_PATH = Path(__file__).resolve().parents[1] / "examples" / "plugins" / "notes_test.py"
 
 
 def load_script_module():

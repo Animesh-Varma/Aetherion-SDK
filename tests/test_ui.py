@@ -1,3 +1,4 @@
+import json
 import pytest
 from aetherion.ui.builder import UIBuilder
 from aetherion.ui.fields import (
@@ -7,6 +8,9 @@ from aetherion.ui.fields import (
     DropdownField,
     OAuthField,
     MusicPickerField,
+    LocationPickerField,
+    GifPickerField,
+    StylePickerField,
 )
 from aetherion import AetherionSDK as ATSDK
 
@@ -135,3 +139,33 @@ def test_music_picker_field_schema_and_defaults():
     assert field["description"] == "Pick a song."
     assert field["default"] is None
     assert field["persistent"] is False
+
+def test_picker_fields_schema_defaults():
+    ui = UIBuilder(
+        title="Pickers",
+        description="Picker fields.",
+        settings={
+            "music": MusicPickerField("Music", "Pick a song."),
+            "location": LocationPickerField("Location", "Pick a place."),
+            "gif": GifPickerField("GIF", "Pick a GIF."),
+            "style": StylePickerField(
+                "Style",
+                [
+                    {"id": "default", "label": "Default", "background_hex": "", "text_hex": ""},
+                    {"id": "mint", "label": "Mint", "background_hex": "#81fa8d", "text_hex": "#132020"},
+                ],
+                description="Pick a style.",
+            ),
+        },
+    )
+    settings = ui.to_schema()["settings"]
+    assert settings["music"]["type"] == "music_picker"
+    assert settings["music"]["default"] is None
+    assert settings["location"]["type"] == "location_picker"
+    assert settings["location"]["persistent"] is False
+    assert settings["gif"]["type"] == "gif_picker"
+    assert settings["style"]["type"] == "style_picker"
+    assert settings["style"]["default"] == "default"
+    assert settings["style"]["persistent"] is False
+    assert settings["style"]["styles"][1]["background_hex"] == "#81fa8d"
+    json.dumps(ui.to_schema())
