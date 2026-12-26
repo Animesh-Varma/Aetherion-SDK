@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aetherion SDK — Availability</title>
+  <meta name="description" content="Living availability list for the 119 items in Aetherion's original scope.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23121212'/%3E%3Ctext x='32' y='44' font-family='sans-serif' font-size='36' font-weight='700' fill='%23e0e0e0' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <p class="eyebrow">Aetherion SDK</p>
+      <h1>Availability</h1>
+      <p class="lede">A living list of the 119 items in Aetherion's original scope. Each entry shows whether it is available in the app today, present in the SDK with the host side still pending, or planned.</p>
+      <p class="links"><a href="https://github.com/Animesh-Varma/Aetherion-SDK">GitHub repository</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a></p>
+    </header>
+
+    <section aria-labelledby="summary-heading">
+      <h2 id="summary-heading">Summary</h2>
+      <div class="stats">
+        <div class="stat stat-total">
+          <span class="stat-value">119</span>
+          <span class="stat-label">tracked items</span>
+        </div>
+        <div class="stat stat-available">
+          <span class="stat-value">13</span>
+          <span class="stat-label">Available</span>
+        </div>
+        <div class="stat stat-sdk">
+          <span class="stat-value">101</span>
+          <span class="stat-label">In SDK (host pending)</span>
+        </div>
+        <div class="stat stat-planned">
+          <span class="stat-value">5</span>
+          <span class="stat-label">Planned</span>
+        </div>
+      </div>
+      <p class="legend"><strong>Available</strong> means the SDK path is implemented and wired in the app today. <strong>In SDK (host pending)</strong> means the SDK action or surface exists, but the app host does not implement it yet. <strong>Planned</strong> means the item is mapped but not implemented yet.</p>
+      <div class="table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col">Available</th>
+              <th scope="col">In SDK (host pending)</th>
+              <th scope="col">Planned</th>
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><a href="#cat-notes">Notes</a></th>
+              <td>5</td>
+              <td>0</td>
+              <td>0</td>
+              <td>5</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-post-reel">Post / Reel</a></th>
+              <td>0</td>
+              <td>9</td>
+              <td>2</td>
+              <td>11</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-feed">Feed</a></th>
+              <td>0</td>
+              <td>4</td>
+              <td>0</td>
+              <td>4</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-stories">Stories</a></th>
+              <td>0</td>
+              <td>4</td>
+              <td>1</td>
+              <td>5</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-highlight">Highlight</a></th>
+              <td>0</td>
+              <td>2</td>
+              <td>0</td>
+              <td>2</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-profile">Profile</a></th>
+              <td>1</td>
+              <td>8</td>
+              <td>1</td>
+              <td>10</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-suggested-users">Suggested users</a></th>
+              <td>0</td>
+              <td>2</td>
+              <td>0</td>
+              <td>2</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-data-fetching">Data Fetching &amp; IDs</a></th>
+              <td>1</td>
+              <td>9</td>
+              <td>0</td>
+              <td>10</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-notifications">Notifications</a></th>
+              <td>0</td>
+              <td>10</td>
+              <td>0</td>
+              <td>10</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-search">Search</a></th>
+              <td>0</td>
+              <td>3</td>
+              <td>0</td>
+              <td>3</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-misc">Misc</a></th>
+              <td>6</td>
+              <td>10</td>
+              <td>1</td>
+              <td>17</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-dm">DM</a></th>
+              <td>0</td>
+              <td>15</td>
+              <td>0</td>
+              <td>15</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-account">Account</a></th>
+              <td>0</td>
+              <td>12</td>
+              <td>0</td>
+              <td>12</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-group">Group</a></th>
+              <td>0</td>
+              <td>9</td>
+              <td>0</td>
+              <td>9</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#cat-live">Live</a></th>
+              <td>0</td>
+              <td>4</td>
+              <td>0</td>
+              <td>4</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">All categories</th>
+              <td>13</td>
+              <td>101</td>
+              <td>5</td>
+              <td>119</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="all-items-heading">
+      <div class="items-head">
+        <h2 id="all-items-heading">All items</h2>
+        <p class="items-note">119 items across 15 categories. Entries show the SDK action or surface beside each feature name.</p>
+      </div>
+      <nav class="toc" aria-label="Categories">
+        <a href="#cat-notes">Notes <span class="toc-count">5</span></a>
+        <a href="#cat-post-reel">Post / Reel <span class="toc-count">11</span></a>
+        <a href="#cat-feed">Feed <span class="toc-count">4</span></a>
+        <a href="#cat-stories">Stories <span class="toc-count">5</span></a>
+        <a href="#cat-highlight">Highlight <span class="toc-count">2</span></a>
+        <a href="#cat-profile">Profile <span class="toc-count">10</span></a>
+        <a href="#cat-suggested-users">Suggested users <span class="toc-count">2</span></a>
+        <a href="#cat-data-fetching">Data Fetching &amp; IDs <span class="toc-count">10</span></a>
+        <a href="#cat-notifications">Notifications <span class="toc-count">10</span></a>
+        <a href="#cat-search">Search <span class="toc-count">3</span></a>
+        <a href="#cat-misc">Misc <span class="toc-count">17</span></a>
+        <a href="#cat-dm">DM <span class="toc-count">15</span></a>
+        <a href="#cat-account">Account <span class="toc-count">12</span></a>
+        <a href="#cat-group">Group <span class="toc-count">9</span></a>
+        <a href="#cat-live">Live <span class="toc-count">4</span></a>
+      </nav>
+      <section class="category" id="cat-notes" aria-labelledby="heading-notes">
+        <div class="category-head">
+          <h3 id="heading-notes">Notes</h3>
+          <p class="category-summary">5 items · 5 available · 0 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="available" data-category="notes">
+            <span class="item-index">001</span>
+            <span class="item-body">
+              <span class="item-name">Colour</span>
+              <span class="item-api">notes.create · style picker</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="notes">
+            <span class="item-index">002</span>
+            <span class="item-body">
+              <span class="item-name">Music</span>
+              <span class="item-api">notes.create · music picker</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="notes">
+            <span class="item-index">003</span>
+            <span class="item-body">
+              <span class="item-name">Visibility</span>
+              <span class="item-api">notes.create · audience</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="notes">
+            <span class="item-index">004</span>
+            <span class="item-body">
+              <span class="item-name">GIF</span>
+              <span class="item-api">notes.create · GIF picker</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="notes">
+            <span class="item-index">005</span>
+            <span class="item-body">
+              <span class="item-name">Location</span>
+              <span class="item-api">notes.create · location picker</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-post-reel" aria-labelledby="heading-post-reel">
+        <div class="category-head">
+          <h3 id="heading-post-reel">Post / Reel</h3>
+          <p class="category-summary">11 items · 0 available · 9 in SDK · 2 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="planned" data-category="post-reel">
+            <span class="item-index">006</span>
+            <span class="item-body">
+              <span class="item-name">Phrase Post/Reel</span>
+              <span class="item-api">proposed: post.publish / reel publish</span>
+            </span>
+            <span class="status status-planned">Planned</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">007</span>
+            <span class="item-body">
+              <span class="item-name">Like</span>
+              <span class="item-api">post.like</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">008</span>
+            <span class="item-body">
+              <span class="item-name">Repost</span>
+              <span class="item-api">post.repost</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="planned" data-category="post-reel">
+            <span class="item-index">009</span>
+            <span class="item-body">
+              <span class="item-name">Comment</span>
+              <span class="item-api">proposed: post.comment.create</span>
+            </span>
+            <span class="status status-planned">Planned</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">010</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Like</span>
+              <span class="item-api">post.comment.like</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">011</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Reply</span>
+              <span class="item-api">post.comment.reply</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">012</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Enable/Disable on post</span>
+              <span class="item-api">post.comment.set_enabled</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">013</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Pin/unpin</span>
+              <span class="item-api">post.comment.pin / post.comment.unpin</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">014</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Delete</span>
+              <span class="item-api">post.comment.delete</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">015</span>
+            <span class="item-body">
+              <span class="item-name">Share</span>
+              <span class="item-api">post.share</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="post-reel">
+            <span class="item-index">016</span>
+            <span class="item-body">
+              <span class="item-name">Read description</span>
+              <span class="item-api">post.read_description / post.parse</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-feed" aria-labelledby="heading-feed">
+        <div class="category-head">
+          <h3 id="heading-feed">Feed</h3>
+          <p class="category-summary">4 items · 0 available · 4 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="feed">
+            <span class="item-index">017</span>
+            <span class="item-body">
+              <span class="item-name">Scroll</span>
+              <span class="item-api">feed.scroll</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="feed">
+            <span class="item-index">018</span>
+            <span class="item-body">
+              <span class="item-name">Interested / Not Interested</span>
+              <span class="item-api">feed.interested</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="feed">
+            <span class="item-index">019</span>
+            <span class="item-body">
+              <span class="item-name">Save</span>
+              <span class="item-api">feed.save</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="feed">
+            <span class="item-index">020</span>
+            <span class="item-body">
+              <span class="item-name">Add/remove from collection</span>
+              <span class="item-api">feed.save (add) · removal proposed</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-stories" aria-labelledby="heading-stories">
+        <div class="category-head">
+          <h3 id="heading-stories">Stories</h3>
+          <p class="category-summary">5 items · 0 available · 4 in SDK · 1 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="planned" data-category="stories">
+            <span class="item-index">021</span>
+            <span class="item-body">
+              <span class="item-name">Phrase</span>
+              <span class="item-api">proposed: story.publish</span>
+            </span>
+            <span class="status status-planned">Planned</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="stories">
+            <span class="item-index">022</span>
+            <span class="item-body">
+              <span class="item-name">Music</span>
+              <span class="item-api">story.add_music</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="stories">
+            <span class="item-index">023</span>
+            <span class="item-body">
+              <span class="item-name">Like</span>
+              <span class="item-api">story.like</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="stories">
+            <span class="item-index">024</span>
+            <span class="item-body">
+              <span class="item-name">Comment</span>
+              <span class="item-api">story.comment</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="stories">
+            <span class="item-index">025</span>
+            <span class="item-body">
+              <span class="item-name">Direct Message</span>
+              <span class="item-api">story.direct_message</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-highlight" aria-labelledby="heading-highlight">
+        <div class="category-head">
+          <h3 id="heading-highlight">Highlight</h3>
+          <p class="category-summary">2 items · 0 available · 2 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="highlight">
+            <span class="item-index">026</span>
+            <span class="item-body">
+              <span class="item-name">Feed</span>
+              <span class="item-api">highlight.get_from_feed</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="highlight">
+            <span class="item-index">027</span>
+            <span class="item-body">
+              <span class="item-name">Profile</span>
+              <span class="item-api">highlight.get_from_profile</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-profile" aria-labelledby="heading-profile">
+        <div class="category-head">
+          <h3 id="heading-profile">Profile</h3>
+          <p class="category-summary">10 items · 1 available · 8 in SDK · 1 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">028</span>
+            <span class="item-body">
+              <span class="item-name">Follower / Following</span>
+              <span class="item-api">profile.get_followers / profile.get_following</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">029</span>
+            <span class="item-body">
+              <span class="item-name">Follow / Unfollow</span>
+              <span class="item-api">profile.follow / profile.unfollow</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="available" data-category="profile">
+            <span class="item-index">030</span>
+            <span class="item-body">
+              <span class="item-name">Post Count</span>
+              <span class="item-api">profile.get</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">031</span>
+            <span class="item-body">
+              <span class="item-name">Total views / Likes</span>
+              <span class="item-api">profile.get_total_views_likes</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="planned" data-category="profile">
+            <span class="item-index">032</span>
+            <span class="item-body">
+              <span class="item-name">Report / Post / Reel Phrase</span>
+              <span class="item-api">proposed: post.publish, post.report · profile.parse_report (read)</span>
+            </span>
+            <span class="status status-planned">Planned</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">033</span>
+            <span class="item-body">
+              <span class="item-name">Description add / phrase</span>
+              <span class="item-api">profile.add_description / profile.parse_description</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">034</span>
+            <span class="item-body">
+              <span class="item-name">Link add / phrase</span>
+              <span class="item-api">profile.add_link / profile.parse_link</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">035</span>
+            <span class="item-body">
+              <span class="item-name">PFP add / phrase</span>
+              <span class="item-api">profile.add_pfp / profile.parse_pfp</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">036</span>
+            <span class="item-body">
+              <span class="item-name">Music change add / phrase</span>
+              <span class="item-api">profile.add_music / profile.parse_music</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="profile">
+            <span class="item-index">037</span>
+            <span class="item-body">
+              <span class="item-name">Get pinned post</span>
+              <span class="item-api">profile.get_pinned_posts</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-suggested-users" aria-labelledby="heading-suggested-users">
+        <div class="category-head">
+          <h3 id="heading-suggested-users">Suggested users</h3>
+          <p class="category-summary">2 items · 0 available · 2 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="suggested-users">
+            <span class="item-index">038</span>
+            <span class="item-body">
+              <span class="item-name">Phrase</span>
+              <span class="item-api">suggested_users.parse</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="suggested-users">
+            <span class="item-index">039</span>
+            <span class="item-body">
+              <span class="item-name">Refresh</span>
+              <span class="item-api">suggested_users.refresh</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-data-fetching" aria-labelledby="heading-data-fetching">
+        <div class="category-head">
+          <h3 id="heading-data-fetching">Data Fetching &amp; IDs</h3>
+          <p class="category-summary">10 items · 1 available · 9 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">040</span>
+            <span class="item-body">
+              <span class="item-name">Recent messages</span>
+              <span class="item-api">data.get_recent_messages / dm.parse_messages</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">041</span>
+            <span class="item-body">
+              <span class="item-name">Username to thread ID</span>
+              <span class="item-api">data.get_username_to_thread_id / info.get_thread_id</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">042</span>
+            <span class="item-body">
+              <span class="item-name">Username to story if available</span>
+              <span class="item-api">data.get_user_story / story.parse</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">043</span>
+            <span class="item-body">
+              <span class="item-name">Username to latest post</span>
+              <span class="item-api">data.get_user_latest_post</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">044</span>
+            <span class="item-body">
+              <span class="item-name">URL to Media ID</span>
+              <span class="item-api">misc.url_to_media_id</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">045</span>
+            <span class="item-body">
+              <span class="item-name">Shortcode to Media ID</span>
+              <span class="item-api">misc.shortcode_to_media_id</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">046</span>
+            <span class="item-body">
+              <span class="item-name">Info: thread id</span>
+              <span class="item-api">info.get_thread_id</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">047</span>
+            <span class="item-body">
+              <span class="item-name">Info: group id</span>
+              <span class="item-api">info.get_group_id</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="available" data-category="data-fetching">
+            <span class="item-index">048</span>
+            <span class="item-body">
+              <span class="item-name">Info: profile id</span>
+              <span class="item-api">info.get_profile_id</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="data-fetching">
+            <span class="item-index">049</span>
+            <span class="item-body">
+              <span class="item-name">Info: self id / username</span>
+              <span class="item-api">info.get_self_info</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-notifications" aria-labelledby="heading-notifications">
+        <div class="category-head">
+          <h3 id="heading-notifications">Notifications</h3>
+          <p class="category-summary">10 items · 0 available · 10 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">050</span>
+            <span class="item-body">
+              <span class="item-name">Direct message (DM)</span>
+              <span class="item-api">event dm_received</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">051</span>
+            <span class="item-body">
+              <span class="item-name">Story mention</span>
+              <span class="item-api">event story_mention</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">052</span>
+            <span class="item-body">
+              <span class="item-name">Comment mention</span>
+              <span class="item-api">event comment_mention</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">053</span>
+            <span class="item-body">
+              <span class="item-name">Post / Reel mention</span>
+              <span class="item-api">event post_mention</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">054</span>
+            <span class="item-body">
+              <span class="item-name">Live mention</span>
+              <span class="item-api">event live_mention</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">055</span>
+            <span class="item-body">
+              <span class="item-name">Story upload from profile</span>
+              <span class="item-api">event story_upload</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">056</span>
+            <span class="item-body">
+              <span class="item-name">Post/Reel upload from profile</span>
+              <span class="item-api">event post_upload</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">057</span>
+            <span class="item-body">
+              <span class="item-name">Follower gained</span>
+              <span class="item-api">event follower_gained</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">058</span>
+            <span class="item-body">
+              <span class="item-name">Like received</span>
+              <span class="item-api">event like_received</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="notifications">
+            <span class="item-index">059</span>
+            <span class="item-body">
+              <span class="item-name">Message request received</span>
+              <span class="item-api">event msg_request</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-search" aria-labelledby="heading-search">
+        <div class="category-head">
+          <h3 id="heading-search">Search</h3>
+          <p class="category-summary">3 items · 0 available · 3 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="search">
+            <span class="item-index">060</span>
+            <span class="item-body">
+              <span class="item-name">Search</span>
+              <span class="item-api">search.query</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="search">
+            <span class="item-index">061</span>
+            <span class="item-body">
+              <span class="item-name">Select from result: Username</span>
+              <span class="item-api">search.select_username</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="search">
+            <span class="item-index">062</span>
+            <span class="item-body">
+              <span class="item-name">Select from result: Post/reel</span>
+              <span class="item-api">search.select_media</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-misc" aria-labelledby="heading-misc">
+        <div class="category-head">
+          <h3 id="heading-misc">Misc</h3>
+          <p class="category-summary">17 items · 6 available · 10 in SDK · 1 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="planned" data-category="misc">
+            <span class="item-index">063</span>
+            <span class="item-body">
+              <span class="item-name">Priority order</span>
+              <span class="item-api">priority envelope field (not plumbed)</span>
+            </span>
+            <span class="status status-planned">Planned</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">064</span>
+            <span class="item-body">
+              <span class="item-name">Schedule, using device time</span>
+              <span class="item-api">misc.schedule</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">065</span>
+            <span class="item-body">
+              <span class="item-name">Safely stop (or stop sequence)</span>
+              <span class="item-api">misc.safely_stop</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">066</span>
+            <span class="item-body">
+              <span class="item-name">Show option in UI: Bool</span>
+              <span class="item-api">BoolField</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">067</span>
+            <span class="item-body">
+              <span class="item-name">Show option in UI: Integer</span>
+              <span class="item-api">IntField</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">068</span>
+            <span class="item-body">
+              <span class="item-name">Show option in UI: Dropdown</span>
+              <span class="item-api">DropdownField</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">069</span>
+            <span class="item-body">
+              <span class="item-name">Show option in UI: String</span>
+              <span class="item-api">StringField</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">070</span>
+            <span class="item-body">
+              <span class="item-name">OAuth authenticate (+ icon)</span>
+              <span class="item-api">OAuthField (UI placeholder)</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">071</span>
+            <span class="item-body">
+              <span class="item-name">Save/Retrieve from persistent memory</span>
+              <span class="item-api">misc.memory_save / misc.memory_retrieve</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">072</span>
+            <span class="item-body">
+              <span class="item-name">Emit plugin intent</span>
+              <span class="item-api">misc.emit_intent</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">073</span>
+            <span class="item-body">
+              <span class="item-name">Listen for plugin intent</span>
+              <span class="item-api">event plugin_intent</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">074</span>
+            <span class="item-body">
+              <span class="item-name">Emit exception</span>
+              <span class="item-api">misc.emit_exception</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">075</span>
+            <span class="item-body">
+              <span class="item-name">Listen exception</span>
+              <span class="item-api">event exception_received</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">076</span>
+            <span class="item-body">
+              <span class="item-name">Manage exception</span>
+              <span class="item-api">misc.manage_exception</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="misc">
+            <span class="item-index">077</span>
+            <span class="item-body">
+              <span class="item-name">Mimic human</span>
+              <span class="item-api">misc.mimic_human</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">078</span>
+            <span class="item-body">
+              <span class="item-name">Add to in-app log: Info</span>
+              <span class="item-api">misc.log_info</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+          <li class="item" data-status="available" data-category="misc">
+            <span class="item-index">079</span>
+            <span class="item-body">
+              <span class="item-name">Add to in-app log: Error</span>
+              <span class="item-api">misc.log_error</span>
+            </span>
+            <span class="status status-available">Available</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-dm" aria-labelledby="heading-dm">
+        <div class="category-head">
+          <h3 id="heading-dm">DM</h3>
+          <p class="category-summary">15 items · 0 available · 15 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">080</span>
+            <span class="item-body">
+              <span class="item-name">Theme</span>
+              <span class="item-api">dm.set_theme</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">081</span>
+            <span class="item-body">
+              <span class="item-name">Draw</span>
+              <span class="item-api">dm.draw</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">082</span>
+            <span class="item-body">
+              <span class="item-name">Phrase Msg + history chunks</span>
+              <span class="item-api">dm.parse_messages / dm.send_message</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">083</span>
+            <span class="item-body">
+              <span class="item-name">Send Msg + long Msg in chunks</span>
+              <span class="item-api">dm.send_message</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">084</span>
+            <span class="item-body">
+              <span class="item-name">Mark seen</span>
+              <span class="item-api">dm.mark_seen</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">085</span>
+            <span class="item-body">
+              <span class="item-name">Simulate typing (on/off)</span>
+              <span class="item-api">dm.simulate_typing</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">086</span>
+            <span class="item-body">
+              <span class="item-name">Unsend msg</span>
+              <span class="item-api">dm.unsend_message</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">087</span>
+            <span class="item-body">
+              <span class="item-name">Remove reaction (and add reactions)</span>
+              <span class="item-api">dm.react / dm.remove_reaction</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">088</span>
+            <span class="item-body">
+              <span class="item-name">Send media (Image, Video, Audio)</span>
+              <span class="item-api">dm.send_media</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">089</span>
+            <span class="item-body">
+              <span class="item-name">Phrase media (Image, Video, Audio)</span>
+              <span class="item-api">dm.send_media / dm.parse_media</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">090</span>
+            <span class="item-body">
+              <span class="item-name">Stage media</span>
+              <span class="item-api">dm.stage_media</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">091</span>
+            <span class="item-body">
+              <span class="item-name">Send sticker / GIFs</span>
+              <span class="item-api">dm.send_sticker</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">092</span>
+            <span class="item-body">
+              <span class="item-name">Send sticker / react sticker</span>
+              <span class="item-api">dm.react_sticker</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">093</span>
+            <span class="item-body">
+              <span class="item-name">Reply to msg [ID] or msg with content</span>
+              <span class="item-api">dm.reply_to</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="dm">
+            <span class="item-index">094</span>
+            <span class="item-body">
+              <span class="item-name">Accept/Reject msg request</span>
+              <span class="item-api">dm.accept_request / dm.reject_request</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-account" aria-labelledby="heading-account">
+        <div class="category-head">
+          <h3 id="heading-account">Account</h3>
+          <p class="category-summary">12 items · 0 available · 12 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">095</span>
+            <span class="item-body">
+              <span class="item-name">Block</span>
+              <span class="item-api">account.block</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">096</span>
+            <span class="item-body">
+              <span class="item-name">Restrict</span>
+              <span class="item-api">account.restrict</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">097</span>
+            <span class="item-body">
+              <span class="item-name">Add to close friends</span>
+              <span class="item-api">account.add_close_friend</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">098</span>
+            <span class="item-body">
+              <span class="item-name">Show presence (online status)</span>
+              <span class="item-api">account.set_presence</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">099</span>
+            <span class="item-body">
+              <span class="item-name">Mute: Notes</span>
+              <span class="item-api">account.mute</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">100</span>
+            <span class="item-body">
+              <span class="item-name">Mute: Stories</span>
+              <span class="item-api">account.mute</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">101</span>
+            <span class="item-body">
+              <span class="item-name">Set human jitter</span>
+              <span class="item-api">account.set_human_jitter</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">102</span>
+            <span class="item-body">
+              <span class="item-name">Suggest rate limit</span>
+              <span class="item-api">account.suggest_rate_limit</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">103</span>
+            <span class="item-body">
+              <span class="item-name">Set Pagination (per fetch)</span>
+              <span class="item-api">account.set_pagination</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">104</span>
+            <span class="item-body">
+              <span class="item-name">Set Simulation ping timing (Cold launch / Background state)</span>
+              <span class="item-api">account.set_simulation_ping</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">105</span>
+            <span class="item-body">
+              <span class="item-name">Flag local</span>
+              <span class="item-api">account.flag_local</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="account">
+            <span class="item-index">106</span>
+            <span class="item-body">
+              <span class="item-name">Flag instagram</span>
+              <span class="item-api">account.flag_instagram</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-group" aria-labelledby="heading-group">
+        <div class="category-head">
+          <h3 id="heading-group">Group</h3>
+          <p class="category-summary">9 items · 0 available · 9 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">107</span>
+            <span class="item-body">
+              <span class="item-name">Create</span>
+              <span class="item-api">group.create</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">108</span>
+            <span class="item-body">
+              <span class="item-name">Add username</span>
+              <span class="item-api">group.add_user</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">109</span>
+            <span class="item-body">
+              <span class="item-name">Remove username</span>
+              <span class="item-api">group.remove_user</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">110</span>
+            <span class="item-body">
+              <span class="item-name">Tag username</span>
+              <span class="item-api">group.tag_user</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">111</span>
+            <span class="item-body">
+              <span class="item-name">List Members</span>
+              <span class="item-api">group.list_members</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">112</span>
+            <span class="item-body">
+              <span class="item-name">Make/remove Admin</span>
+              <span class="item-api">group.make_admin / group.remove_admin</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">113</span>
+            <span class="item-body">
+              <span class="item-name">Send Poll</span>
+              <span class="item-api">group.send_poll</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">114</span>
+            <span class="item-body">
+              <span class="item-name">Review Poll</span>
+              <span class="item-api">group.review_poll</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="group">
+            <span class="item-index">115</span>
+            <span class="item-body">
+              <span class="item-name">Vote in poll</span>
+              <span class="item-api">group.vote_poll</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+      <section class="category" id="cat-live" aria-labelledby="heading-live">
+        <div class="category-head">
+          <h3 id="heading-live">Live</h3>
+          <p class="category-summary">4 items · 0 available · 4 in SDK · 0 planned</p>
+        </div>
+        <ol class="item-list">
+          <li class="item" data-status="sdk" data-category="live">
+            <span class="item-index">116</span>
+            <span class="item-body">
+              <span class="item-name">Join stream</span>
+              <span class="item-api">live.join_stream</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="live">
+            <span class="item-index">117</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Read</span>
+              <span class="item-api">live.read_comments</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="live">
+            <span class="item-index">118</span>
+            <span class="item-body">
+              <span class="item-name">Comment: Send</span>
+              <span class="item-api">live.send_comment</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+          <li class="item" data-status="sdk" data-category="live">
+            <span class="item-index">119</span>
+            <span class="item-body">
+              <span class="item-name">React</span>
+              <span class="item-api">live.react</span>
+            </span>
+            <span class="status status-sdk">In SDK (host pending)</span>
+          </li>
+        </ol>
+      </section>
+    </section>
+
+    <footer class="footer">
+      <p><a href="https://github.com/Animesh-Varma/Aetherion-SDK">Aetherion-SDK on GitHub</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a></p>
+      <p class="footer-note">Availability is updated as work lands. Check the repository for the current state.</p>
+    </footer>
+  </main>
+</body>
+</html>

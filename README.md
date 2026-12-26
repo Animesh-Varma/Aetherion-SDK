@@ -1,16 +1,28 @@
 # Aetherion SDK
 
-Python SDK for **Aetherion**, an early local-first Android Instagram protocol, Notes and
-plugin proof of concept. It is not production-ready, not undetectable, and not a general
-automation platform; use it on a test account and device you control.
+**Python SDK, UI schema and plugin contract for Aetherion** — an early local-first Android
+Instagram protocol, Notes and plugin proof of concept.
 
-SDK modules build JSON action requests and select an `action_type` (`READ` or `WRITE`); a
-transport delivers the request to the Android host, which is authoritative for validation,
-permissions, approval and execution. Plugins run in-process in the app's Python runtime and
-are **not sandboxed**; true isolation is not implemented. The SDK has no runtime dependencies
-and supports Python 3.8+.
+> **Status: early private PoC.** Not production-ready, not undetectable, and not a general
+> automation platform. Use a test account and a device you control. Plugins run in-process in
+> the app's embedded Python runtime and are **not sandboxed**; true isolation is not implemented.
+> No PyPI package has been published yet.
 
-## Install
+Aetherion SDK is the Python side of the Aetherion project:
+
+- **Aetherion-app** — Android host, native transport, Notes API and plugin manager:
+  <https://github.com/Animesh-Varma/Aetherion-app>
+- **Aetherion-hub** — planned authoritative plugin registry/manifests/bundles (not wired to the
+  app yet): <https://github.com/Animesh-Varma/Aetherion-hub>
+- **Project pages / availability sketch:** <https://animesh-varma.github.io/Aetherion-SDK/>
+
+The SDK has no runtime dependencies (standard library only) and supports Python 3.8+. It builds
+JSON action envelopes, declares plugin UI schemas and carries plugin contracts; the Android host
+is authoritative for validation, permissions, consent, approvals and execution.
+
+---
+
+## Install and test
 
 Run from the repository root (editable install):
 
@@ -24,12 +36,17 @@ Run the test suite (pytest is the only test dependency):
 pytest
 ```
 
+The package is not published to PyPI yet. A `pyproject.toml` console script,
+`aetherion-plugins`, is available after installation for compiling plugin bundles.
+
+---
+
 ## Quick start
 
 ### Mock mode
 
-`mock_mode=True` uses `MockTransport`, which prints each action (with `READ`/`WRITE`
-routing) and returns a synthetic success response for local development:
+`mock_mode=True` uses `MockTransport`, which prints each action (with `READ`/`WRITE` routing)
+and returns a synthetic success response for local development:
 
 ```python
 from aetherion import AetherionSDK
@@ -43,9 +60,8 @@ sdk.notes.delete(note_id="example-note-id")
 
 ### Component mode and custom transport
 
-Pass any `BaseTransport` implementation to connect the SDK to a host or a test
-harness. The transport receives the action envelope built by
-`src/aetherion/core/contract.py`:
+Pass any `BaseTransport` implementation to connect the SDK to a host or a test harness. The
+transport receives the action envelope built by `src/aetherion/core/contract.py`:
 
 ```python
 from aetherion import AetherionSDK
@@ -62,48 +78,62 @@ sdk = AetherionSDK(transport=MyTransport())
 response = sdk.notes.parse(scope="inbox_tray")
 ```
 
-Action envelope fields: `request_id`, `timestamp`, `action`, `action_type`,
-`priority`, and `payload`. Responses are dictionaries with `request_id`, `status`,
-`data`, and `error_message`. Other surfaces include `sdk.register_ui(UIBuilder(...))`
-and the event dispatcher under `sdk.events`.
+Action envelope fields: `request_id`, `timestamp`, `action`, `action_type`, `priority` and
+`payload`. Responses are dictionaries with `request_id`, `status`, `data` and `error_message`.
+Other surfaces include `sdk.register_ui(UIBuilder(...))` and the event dispatcher under
+`sdk.events`.
+
+### Source layout
+
+```
+src/aetherion/
+├─ core/        action contract, transport, events, SDK entry point
+├─ modules/     notes, net, profile, feed, posts, stories, dm, ...
+├─ ui/          UIBuilder, field types (including native pickers)
+├─ plugins/     PluginLogger and host-facing plugin helpers
+└─ plugin_tools.py  `python -m aetherion.plugin_tools compile` dev tool
+examples/plugins/   bundled example plugins and the notes_test developer fixture
+tests/              pytest suite
+```
+
+---
 
 ## UI schema and persistent fields
 
-`UIBuilder(title, description, settings).to_schema()` returns
-`plugin_title`, `plugin_description`, and `settings`, where each setting is a
-field dict (`type`, `label`, `default` except OAuth, `description`,
-`persistent`, plus `options` for dropdowns and `min`/`max`/`provider`/`icon`
-where applicable).
+`UIBuilder(title, description, settings).to_schema()` returns `plugin_title`,
+`plugin_description` and `settings`, where each setting is a field dict (`type`, `label`,
+`default` except OAuth, `description`, `persistent`, plus `options` for dropdowns and
+`min`/`max`/`provider`/`icon` where applicable).
 
-All field classes (`BoolField`, `IntField`, `StringField`, `DropdownField`,
-`OAuthField`, `MusicPickerField`, `LocationPickerField`, `GifPickerField`,
-`StylePickerField`) accept an optional `persistent: bool = False`
-keyword at the end of their constructors; existing positional calls keep
-working. A field with `persistent=True` asks the host to store the user's value
-and restore it on the next render instead of resetting to `default`.
-Non-persistent fields reset to their default. Plugins should not mark secrets
-or one-shot IDs as persistent; `MusicPickerField` is intended to stay
-non-persistent because its value carries picker session data.
+All field classes (`BoolField`, `IntField`, `StringField`, `DropdownField`, `OAuthField`,
+`MusicPickerField`, `LocationPickerField`, `GifPickerField`, `StylePickerField`) accept an
+optional `persistent: bool = False` keyword at the end of their constructors; existing
+positional calls keep working. A field with `persistent=True` asks the host to store the user's
+value and restore it on the next render instead of resetting to `default`. Non-persistent fields
+reset to their default. Plugins should not mark secrets or one-shot IDs as persistent;
+`MusicPickerField` is intended to stay non-persistent because its value carries picker session
+data.
 
 Picker field types are rendered natively by the host app:
 
-- `MusicPickerField` (`type: "music_picker"`) opens the music picker with
-  suggestions and song search. The selected value is a dict with the fields
-  needed by `sdk.notes.create(music=...)` (`start_time`, `duration`,
-  `audio_asset_id`, `audio_cluster_id`, `audio_apply_source`, `browse_session_id`,
-  `alacorn_session_id`, optional `selected_lyrics`, plus display metadata).
-- `LocationPickerField` (`type: "location_picker"`) opens place search and
-  returns `location_id`, `location_id_type`, `latitude`, `longitude` plus
-  display metadata.
-- `GifPickerField` (`type: "gif_picker"`) opens GIF search and returns
-  `gif_media_id`, optional `is_sticker`, plus display metadata.
-- `StylePickerField` (`type: "style_picker"`, `styles: [...]`) renders a swatch
-  picker and returns the selected option id. Each option dict has `id`,
-  `label`, `background_hex`, `text_hex` (and optional extra display keys).
-  Picker selections carry one-shot session state and are treated as ephemeral
-  by the host.
+- `MusicPickerField` (`type: "music_picker"`) opens the music picker with suggestions and live
+  song search. The selected value is a dict with the fields needed by
+  `sdk.notes.create(music=...)` (`start_time`, `duration`, `audio_asset_id`,
+  `audio_cluster_id`, `audio_apply_source`, `browse_session_id`, `alacorn_session_id`, optional
+  `selected_lyrics`, plus display metadata).
+- `LocationPickerField` (`type: "location_picker"`) opens place search and returns
+  `location_id`, `location_id_type`, `latitude`, `longitude` plus display metadata.
+- `GifPickerField` (`type: "gif_picker"`) opens GIF search and returns `gif_media_id`, optional
+  `is_sticker`, plus display metadata.
+- `StylePickerField` (`type: "style_picker"`, `styles: [...]`) renders a swatch picker and
+  returns the selected option id. Each option dict has `id`, `label`, `background_hex`,
+  `text_hex` (and optional extra display keys).
+
+Picker selections carry one-shot session state and are treated as ephemeral by the host.
 
 ```python
+from aetherion.ui import DropdownField, StringField, UIBuilder
+
 ui = UIBuilder(
     title="Example",
     description="Demo",
@@ -117,82 +147,38 @@ assert schema["settings"]["mode"]["persistent"] is True
 assert schema["settings"]["target"]["persistent"] is False
 ```
 
+---
+
 ## Plugin contract
 
-An Aetherion plugin is a standalone Python module inside the app's `plugins/`
-package. Bundled and Hub plugins can be `.py` files or precompiled `.pyc`
-bundles produced by the SDK; local **Add plugin** import accepts only `.py`
-sources (compiled `.pyc` bundles require an authoritative Hub manifest). The
-Plugins manager hosts the plugin's own settings form declared by `build_ui()`,
-renders only what the plugin declares, and executes only `run()` with the
-collected fields. Discovery and import inspection never execute plugin code:
-they list file/module names and statically read the literal
-`PLUGIN_PERMISSIONS` with Python `ast`. Plugin code is imported only after
-explicit consent and while the plugin is enabled. The bundled plugins are
-`examples/plugins/profile_viewer.py` (look up a username and open the profile
-in the app), `examples/plugins/set_note.py` (share a note with text, music
-search, location search, GIF search, color/style, audience and comments) and
-`examples/plugins/euterpe.py` (the **Euterpe** v1.2 plugin for Last.fm
-latest-track notes with themes, normal colors, and text + GIF idle fallbacks;
-username-only via the public `lfm.xiffy.nl` RSS feed because official Last.fm
-API keys now require Pro).
-`examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
-parameter surface.
+An Aetherion plugin is a standalone Python module inside the app's `plugins/` package. Bundled
+plugins and planned Hub plugins can be `.py` files or precompiled `.pyc` bundles produced by the
+SDK; local **Add plugin** import accepts only `.py` sources (compiled `.pyc` bundles require an
+authoritative Hub manifest). The Plugins manager hosts the plugin's own settings form declared
+by `build_ui()`, renders only what the plugin declares, and executes only `run()` with the
+collected fields.
 
-### Metadata authority and scopes
+The example plugins are:
 
-Python constants such as `PLUGIN_TITLE`, `PLUGIN_VERSION`, `PLUGIN_AUTHOR` and
-`PLUGIN_ID` are convenience values for local development and the SDK compile
-tool. **The app does not trust them for display, versioning, authorship or
-verification.** Instead:
+- `examples/plugins/profile_viewer.py` (**Profile Viewer**) — look up a username and open the
+  profile in the app, including private profiles visible to a mutual follower.
+- `examples/plugins/set_note.py` (**Set Note**) — share a note with text, native music search,
+  location, GIF, themes or normal colors, audience and comments.
+- `examples/plugins/euterpe.py` (**Euterpe v1.2**) — share the latest Last.fm track as a Note
+  using only a Last.fm username and the public community feed at `lfm.xiffy.nl` (no API key or
+  secret). Supports themes, normal `user_led_customization` colors, optional matching music,
+  text/GIF idle fallbacks (Text, GIF, Text + GIF, and theme combinations), `background_work`
+  with host auto-sync, and duplicate-write suppression during auto-sync (`_auto_sync`).
+- `examples/plugins/notes_test.py` — a developer fixture covering the raw Notes parameter
+  surface.
 
-- **Bundled plugins** are described by the app-owned manifest
-  (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a
-  quiet **Built-in** badge with the manifest publisher.
-- **Hub plugins** are described by the authoritative manifest fetched from the
-  Aetherion Hub registry for the plugin bundle. The host manifest checks require
-  `source: "hub"`, `hub_reviewed: true`, matching module, matching bundle
-  SHA-256 and a unique ID not colliding with built-ins; a plugin's own constants
-  cannot claim another author or verified status. **Signature/allowlist
-  verification is not implemented yet** and the Hub is offline/empty in this
-  build, so no plugin currently gets the **Hub reviewed** label. The label would
-  mean "listed in the authoritative Hub manifest", not a security guarantee.
-- **Unofficial/custom plugins** imported from a local file show
-  **Unofficial — at your own risk**, no publisher/version from Python constants,
-  and the bundle's SHA-256 file hash.
+### Plugin module shape
 
-Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` as a **top-level
-static literal** dict (`actions`, `network_domains`, `storage`, `secrets`,
-`background_work`, `no_step`). `background_work` defaults to `false`: without it,
-the host blocks plugin runs/actions whenever Aetherion is not in the foreground.
-Euterpe requests `background_work: true`; profile_viewer and set_note stay
-foreground-only. `no_step` defaults to `false`: the host automatically performs
-the relevant native read-only preparation before each SDK action (composer
-preloads before `notes.create`, music shelf/filter reads before
-`notes.find_music`, profile refreshes before profile/notes reads) unless the
-plugin opts out with `no_step: true`; plugin developers should not script those
-steps themselves. Dynamic expressions are rejected for local custom plugins. The host shows those
-scopes in an enable/install consent sheet and enforces the consented snapshot
-for actions and network hosts; for Hub plugins the authoritative manifest's
-scopes apply. Unofficial/custom plugins never get a persisted "don't ask again"
-option and re-prompt if their hash or scopes change. The host can also auto-run
-manifest-declared background plugins at a fixed interval (Euterpe's host
-manifest sets 7 seconds) while enabled and consented; Euterpe skips duplicate
-Note writes in auto mode until the track/text/theme changes. Hub-reviewed plugins may
-offer an opt-out for that plugin's unchanged updates only; new Hub installs and
-expanded scopes still prompt. Bundled `profile_viewer` uses `profile.read`,
-`set_note` uses `notes.create` and settings storage, and Euterpe uses
-`notes.read`, `notes.create`, `lfm.xiffy.nl`, settings storage and
-`background_work`, with no API key or secret field. In-process Python plugins are **not sandboxed** and run with
-the app process's access; review custom plugin files before importing. Disabling
-or deleting a plugin revokes its consent and removes its stored secrets.
-
-A plugin module must expose two top-level callables (metadata constants are
-optional and only used for local dev/compile tooling):
+A plugin module must expose two top-level callables:
 
 ```python
-PLUGIN_ID = "my_plugin"
-PLUGIN_TITLE = "My Plugin"
+PLUGIN_ID = "my_plugin"              # local dev/compile convenience only
+PLUGIN_TITLE = "My Plugin"           # not trusted by the app for display
 PLUGIN_DESCRIPTION = "What this plugin does."
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_AUTHOR = "Author Name"
@@ -203,50 +189,109 @@ PLUGIN_PERMISSIONS = {              # required top-level static literal for cust
     "storage": True,
     "secrets": [],
     "background_work": False,       # explicit background-work permission; default false
+    "no_step": False,               # default false: let the host prepare native steps
 }
 PLUGIN_CONFIRM_RUN = False           # optional pre-run confirmation dialog
 PLUGIN_CONFIRM_TITLE = ""            # optional dialog title
 PLUGIN_CONFIRM_MESSAGE = ""          # optional dialog message
 
 def build_ui():
-    ...  # return UIBuilder(...) or a schema dict
+    # Return UIBuilder(...) or a schema dict with the same keys.
+    from aetherion.ui import StringField, UIBuilder
+    return UIBuilder(
+        title="My Plugin",
+        description="Example",
+        settings={"text": StringField("Text", persistent=True)},
+    )
 
 def run(sdk, options, log=None):
-    ...  # return a small JSON-serializable dict with ok/error
+    # Return a small JSON-serializable dict with ok/error for the UI.
+    return {"ok": True}
 ```
 
-- `build_ui() -> UIBuilder` (or a schema dict with the same keys): called with
-  no arguments to render the form. Each key in `settings` is an option name.
-  `persistent=True` on a field means the app keeps the last value across runs;
-  non-persistent fields start from their `default`.
-- `run(sdk, options, log=None) -> dict`: called with an `AetherionSDK`
-  instance, the current option values, and an optional log callback. `options`
-  is a dict keyed by the setting keys returned from `build_ui()`; dropdown
-  values arrive as strings, booleans as booleans, and numeric text fields as
-  strings unless declared as `IntField`. Missing keys should fall back to the
-  field defaults. `sdk` is constructed by the app with a host transport that
-  dispatches SDK actions; plugins must not create transports, open sockets, or
-  hardcode account IDs or credentials. Return a small JSON-serializable dict
-  for the UI, including `ok` (bool) and `error` (string) when `ok` is false.
+- `build_ui() -> UIBuilder` (or a schema dict) is called with no arguments to render the form.
+  Each key in `settings` is an option name. `persistent=True` asks the host to keep the value
+  across runs; non-persistent fields start from their `default`.
+- `run(sdk, options, log=None) -> dict` is called with an `AetherionSDK` instance, the current
+  option values, and an optional log callback. `options` is a dict keyed by the setting keys
+  returned from `build_ui()`; dropdown values arrive as strings, booleans as booleans, and
+  numeric text fields as strings unless declared as `IntField`. Missing keys should fall back to
+  the field defaults. The `sdk` uses a host-provided transport; plugins must not create
+  transports, open sockets, or hardcode account IDs or credentials. Return a small
+  JSON-serializable dict, including `ok: false` and `error: "..."` on expected validation or
+  action failures.
 
-Logging: the optional `log` argument is a `Callable[[str], None]` that appends
-to the Plugins activity panel. The helper `aetherion.plugins.PluginLogger(sdk,
-log)` is callable and forwards each message to both the callback and
-`sdk.misc.log_info`. Plugins should log short status lines and errors, not
-secrets. The old `aetherion.scripts.ScriptLogger` name remains as a compatible
+### Metadata authority, discovery and consent
+
+Python constants such as `PLUGIN_TITLE`, `PLUGIN_VERSION`, `PLUGIN_AUTHOR` and `PLUGIN_ID` are
+convenience values for local development and the SDK compile tool. **The app does not trust them
+for display, versioning, authorship or verification.** Instead:
+
+- **Bundled plugins** are described by the app-owned manifest
+  (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a quiet
+  **Built-in** badge with the manifest publisher.
+- **Hub plugins** are described by the authoritative manifest from the Aetherion Hub registry
+  for the plugin bundle. Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a
+  matching module, matching bundle SHA-256 and a unique ID that does not collide with built-ins.
+  **Signature/allowlist verification is not implemented yet**, and the Hub is not connected to
+  the app in this build, so no plugin currently receives the **Hub reviewed** label.
+- **Unofficial/custom plugins** imported from a local file show **Unofficial — at your own
+  risk**, no publisher/version from Python constants, and the imported file's SHA-256 hash.
+
+Discovery and import inspection are **static**: they list module names from files and parse the
+top-level literal `PLUGIN_PERMISSIONS` (and check for top-level `build_ui`/`run`) using Python
+AST, without importing or executing plugin code. Dynamic/non-literal `PLUGIN_PERMISSIONS` is
+rejected for custom plugins. A plugin is imported only after explicit consent and while it is
+enabled; its hash and scope snapshot are re-checked for custom plugins. Disabling or deleting a
+plugin revokes consent and clears its settings and secrets.
+
+### Scopes and host features
+
+Plugins declare their scopes with `PLUGIN_PERMISSIONS` (top-level static literal for custom
+plugins):
+
+| Permission | Meaning |
+|---|---|
+| `actions` | Host action scopes the plugin may call: `profile.read`, `notes.read`, `notes.create`, `notes.delete` (as applicable). |
+| `network_domains` | Exact HTTPS hostnames allowed for host-mediated external reads (`sdk.net.get_json` / `sdk.net.get_text`). No wildcard or subdomain matching. |
+| `storage` | Whether the plugin may persist non-ephemeral settings. Picker selections are always ephemeral. |
+| `secrets` | Field names the host may store as Keystore-backed encrypted secrets (AES-GCM) and mask in the UI. |
+| `background_work` | Explicit permission for plugin work outside the foreground; default `false`. |
+| `no_step` | Default `false`: the host automatically performs the relevant native read-only preparation before SDK actions (composer preloads before `notes.create`, music shelf/filters before `notes.find_music`, profile/notes refreshes before profile/notes reads). Set `true` only if a plugin deliberately opts out; plugins should not script those steps themselves. |
+
+The host shows these scopes in an enable/install consent sheet and enforces the consented
+snapshot for actions and network hosts; for Hub plugins the authoritative manifest's scopes
+apply. Unofficial/custom plugins never get a persisted "don't ask again" option and re-prompt
+if their hash or scopes change. Hub-reviewed plugins may offer an opt-out for that plugin's
+unchanged updates only; new Hub installs and expanded scopes still prompt.
+
+A Hub manifest may also set `background_sync_seconds` (Euterpe 1.2 uses `7`) to let the host
+auto-run a background-capable plugin at a fixed interval while it is enabled and consented.
+Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme changes.
+`profile_viewer` and `set_note` remain foreground-only.
+
+**No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
+Review custom plugin files before importing, use only plugins you trust, and treat all plugins
+as code that can affect the app and signed-in account. Disabling or deleting a plugin clears
+its stored secrets.
+
+### Logging and errors
+
+The optional `log` argument is a `Callable[[str], None]` that appends to the Plugins activity
+panel. The helper `aetherion.plugins.PluginLogger(sdk, log)` is callable and forwards each
+message to both the callback and `sdk.misc.log_info`. Plugins should log short status lines and
+errors, never secrets. The old `aetherion.scripts.ScriptLogger` name remains as a compatible
 alias.
 
-Errors: validate inputs (dropdown values, numeric conversions, required
-combinations) and, on expected validation or SDK errors, log the message and
-return `{"ok": False, "error": "..."}` instead of crashing. If a host response
-has a non-`SUCCESS` status, report it as `ok: False` with the host error.
-Unexpected exceptions may propagate to the app host, which logs and displays
-them.
+Errors: validate inputs and, on expected validation or SDK errors, log the message and return
+`{"ok": False, "error": "..."}` instead of crashing. If a host response has a non-`SUCCESS`
+status, report it as `ok: False` with the host error. Unexpected exceptions may propagate to the
+app host, which logs and displays them.
 
 ### Compiling plugins
 
-The app can bundle `.py` plugin files directly, or precompiled plugin bundles
-built with the SDK command:
+Bundled app plugins are plain `.py` files. For distributable/Hub bundles, the SDK provides a
+dev compile command:
 
 ```bash
 python -m aetherion.plugin_tools compile examples/plugins build/plugins
@@ -254,44 +299,66 @@ python -m aetherion.plugin_tools compile examples/plugins build/plugins
 aetherion-plugins compile examples/plugins build/plugins
 ```
 
-The command compiles each plugin `.py` to a source-less `.pyc` file in the
-output directory and writes a local `manifest.json` with each plugin's
-self-reported metadata (id, title, description, version, confirmation settings,
-file name) plus declared permissions. That local manifest is dev tooling and
-is not authoritative for display or trust; the app uses its own bundled
-manifest or the Hub manifest for the bundle. The hub repository (not online
-yet) will serve authoritative manifests and compiled bundles.
+The command compiles each plugin `.py` to a source-less `.pyc` file in the output directory and
+writes a local `manifest.json` with each plugin's self-reported metadata (id, title,
+description, version, confirmation settings, file name) plus declared permissions. That local
+manifest is **dev tooling and not authoritative** for display or trust; the app uses its own
+bundled manifest or the Hub manifest for the bundle. Local **Add plugin** accepts only `.py`
+files; compiled `.pyc` bundles require an authoritative Hub manifest.
+
+---
+
+## Hub structure and trust labels
+
+The planned [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub) repository holds:
+
+```
+registry.json                       # schema-1 index of id/version/bundle/manifest/hash
+plugins/<id>/manifest.json          # authoritative manifest (title, publisher, scopes, hash, ...)
+bundles/<id>-<version>.py           # reviewed plugin bundle bound by SHA-256
+```
+
+Initial Hub entries are **Profile Viewer 1.0.0**, **Set Note 1.1.0** and **Euterpe 1.2.0**.
+The registry and manifest hashes bind each bundle by SHA-256; this is an integrity check, not a
+signature. The Hub is not wired to the app yet: the app's Hub tab is offline/neutral, there is
+no live fetch/install flow, and signature/allowlist verification is not implemented. No plugin
+currently receives the **Hub reviewed** label; bundled plugins show **Built-in**, and locally
+imported plugins show **Unofficial — at your own risk**.
+
+---
 
 ## Profile API
 
-`profile.get(username)` (READ) returns the host profile-view payload for the
-profile viewer. `examples/plugins/profile_viewer.py` uses it and returns the
-profile data for the app to display.
+`profile.get(username)` (READ) returns the host profile-view payload for the profile viewer.
+`examples/plugins/profile_viewer.py` uses it and returns the profile data for the app to
+display. The host classifies this action as `profile.read`.
+
+---
 
 ## External APIs and music lookup
 
-- `sdk.net.get_json(url)` (READ) performs an allowlisted HTTPS JSON GET through
-  the host's external network policy. The host does not log URLs, query
-  strings, credentials or response bodies.
-- `sdk.net.get_text(url)` (READ) performs a similarly allowlisted, capped HTTPS
-  plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the community
-  Last.fm RSS feed) and declares that scope via `PLUGIN_PERMISSIONS`.
-- `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query
-  behavior. Passing `title`, `artist` and optionally `album` lets the host try
-  a few normalized query variants and rank candidates by title/artist
-  similarity, rejecting covers by other artists; the result includes
-  `music` (payload for `sdk.notes.create(music=...)`) and `match_score`.
-- `sdk.notes.create(color=...)` accepts `"default"`, a named style/normal color
-  mapping preset in the plugin, or a customization dict. Normal colors use
-  `activation_type: "user_led_customization"` with text/background hexes;
-  customization now works with text, GIF, music and location notes (host
-  supports the combined payloads).
+- `sdk.net.get_json(url)` (READ) performs an allowlisted HTTPS JSON GET through the host's
+  external network policy. The host does not log URLs, query strings, credentials or response
+  bodies.
+- `sdk.net.get_text(url)` (READ) performs a similarly allowlisted, size-capped HTTPS
+  plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the public community Last.fm RSS
+  feed) and declares that scope via `PLUGIN_PERMISSIONS`.
+- `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query behavior. Passing
+  `title`, `artist` and optionally `album` lets the host try a few normalized query variants and
+  rank candidates by title/artist similarity, rejecting covers by other artists; the result
+  includes `music` (a payload for `sdk.notes.create(music=...)`) and `match_score`.
+- `sdk.notes.create(color=...)` accepts `"default"`, a numeric style, a named style
+  (`"text"`, `"music"`, `"location"`, `"gif"`) or a customization dict. Normal colors use
+  `activation_type: "user_led_customization"` with text/background hexes; customization works
+  with text, GIF, music and location notes (host supports the combined payloads).
+
+---
 
 ## Notes API
 
-Actions: `notes.create` (WRITE), `notes.parse` (READ), `notes.delete` (WRITE).
-The host validates all payloads; structured fields are forwarded as JSON objects
-with their key names and values preserved.
+Actions: `notes.create` (WRITE), `notes.parse` (READ), `notes.delete` (WRITE). The host
+validates all payloads; structured fields are forwarded as JSON objects with their key names
+and values preserved. Write actions require explicit per-run approval in the app.
 
 ### `sdk.notes.create(...)`
 
@@ -310,24 +377,20 @@ sdk.notes.create(
 
 Structured fields (dicts or objects/dataclasses with the same field names):
 
-- `color` customization: `text_color_hex`, `secondary_text_color_hex`,
-  `font_style`, `activation_type`, `customization_id`, `custom_emoji`,
-  `background_color_hex` (extra keys are forwarded to the host, which maps the
-  supported fields). `color` also accepts
-  `"default"`, a numeric `note_style`, a numeric string, or a named style
-  (`"text"`, `"music"`, `"location"`, `"gif"`).
-- `music`: `start_time`, `audio_cluster_id`, `selected_lyrics`, `duration`,
-  `audio_asset_id`, `audio_apply_source`, `browse_session_id`,
-  `alacorn_session_id`. The SDK never fabricates or encodes session IDs; supply
-  the values obtained by the host composer flow.
+- `color` customization: `text_color_hex`, `secondary_text_color_hex`, `font_style`,
+  `activation_type`, `customization_id`, `custom_emoji`, `background_color_hex` (extra keys are
+  forwarded to the host, which maps the supported fields). `color` also accepts `"default"`, a
+  numeric `note_style`, a numeric string, or a named style (`"text"`, `"music"`, `"location"`,
+  `"gif"`).
+- `music`: `start_time`, `audio_cluster_id`, `selected_lyrics`, `duration`, `audio_asset_id`,
+  `audio_apply_source`, `browse_session_id`, `alacorn_session_id`. The SDK never fabricates or
+  encodes session IDs; supply values obtained from the host composer/picker flow.
 - `gif`: `gif_media_id`, optional `is_sticker`.
 - `location`: `location_id`, `location_id_type`, `latitude`, `longitude`.
 
-`visibility` is sent as a named value and mapped by the host to the protocol
-audience enum (`ALL`/`FRIENDS` -> Friends, `CLOSE_FRIENDS` -> Close Friends);
-unknown values are rejected by the host.
-
-Example:
+`visibility` is sent as a named value and mapped by the host to the protocol audience enum
+(`ALL`/`FRIENDS` -> Friends, `CLOSE_FRIENDS` -> Close Friends); unknown values are rejected by
+the host.
 
 ```python
 sdk.notes.create(
@@ -348,11 +411,10 @@ sdk.notes.parse(
 )
 ```
 
-`target_username` is passed through for host-side resolution; `target_user_id`
-supplies a numeric user id directly. `scope="inbox_tray"` reads the DM inbox tray
-notes, `"profile"` reads a profile note (self when no target is given), and
-`"own"` reads the caller's own note. The result is a list of notes plus
-sparse/cache metadata as defined by the host contract.
+`target_username` is passed through for host-side resolution; `target_user_id` supplies a
+numeric user id directly. `scope="inbox_tray"` reads the DM inbox tray notes, `"profile"` reads
+a profile note (self when no target is given), and `"own"` reads the caller's own note. The
+result is a list of notes plus sparse/cache metadata as defined by the host contract.
 
 ### `sdk.notes.delete(...)`
 
@@ -360,26 +422,52 @@ sparse/cache metadata as defined by the host contract.
 sdk.notes.delete(note_id=None, item_id=None)   # item_id is an alias for note_id
 ```
 
-With no id the host resolves the active own note and refuses ambiguous state.
-Supplying `note_id` targets that note id. Deleting an absent note is reported as
-`already_absent` by the host, and the host does not blindly retry deletes.
+With no id the host resolves the active own note and refuses ambiguous state. Supplying
+`note_id` targets that note id. Deleting an absent note is reported as `already_absent` by the
+host, and the host does not blindly retry deletes.
 
-### Host contract links
+### `sdk.notes.find_music(...)`
+
+```python
+sdk.notes.find_music(query="")                                   # legacy first-result query
+sdk.notes.find_music(title="Track", artist="Artist", album="")   # fuzzy ranked matching
+```
+
+Returns the matching music payload for `notes.create(music=...)` and a `match_score` when using
+title/artist matching.
+
+---
+
+## Host contract links
 
 - Action envelope builder and payload shape: `src/aetherion/core/contract.py`
 - Transport interface and mock implementation: `src/aetherion/core/transport.py`
 - Notes module and payload normalization: `src/aetherion/modules/notes.py`
-- Contract tests: `tests/test_notes.py`
+- External network helpers: `src/aetherion/modules/net.py`
+- UI schema builder and fields: `src/aetherion/ui/`
 - Android host implementation: <https://github.com/Animesh-Varma/Aetherion-app>
 
 ## Modules
 
-`AetherionSDK` exposes module namespaces for notes, feed, posts (including nested
-comments), stories, highlights, profile, dm, groups, suggested users, info,
-account, data fetching, search, live, misc, events, and UI schema registration.
-See `src/aetherion/modules/` for each module's methods.
+`AetherionSDK` exposes module namespaces for `notes`, `net`, `feed`, `posts` (including nested
+comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`, `info`,
+`account`, `data_fetching`, `search`, `live`, `misc`, `events`, and UI schema registration. See
+`src/aetherion/modules/` for each module's methods.
+
+## Project status and limits
+
+- Early private PoC; not published to PyPI; no production or security claims; no sandbox for
+  in-process plugins.
+- The Hub is not wired to the app yet; no live Hub install/update flow, no signature/allowlist
+  verification, and no plugin currently gets the Hub reviewed label.
+- Live testing is limited to a test account and rooted physical test device; 2FA is not
+  automated and write scope is Notes-focused. Protocol behaviour can change and platform
+  enforcement/account risk remains.
+- The availability/coverage sketch is at <https://animesh-varma.github.io/Aetherion-SDK/>
+  (generated from `docs/`; it may lag this README).
 
 ## License
 
-The repository is currently licensed under GPL-3.0-or-later (see `LICENSE` and
-`pyproject.toml`). The final project-wide license choice is deferred.
+The repository is currently licensed under **GPL-3.0-or-later** (see `LICENSE` and
+`pyproject.toml`). The final project-wide license choice is deferred and intended to be unified
+across Aetherion repositories later.
