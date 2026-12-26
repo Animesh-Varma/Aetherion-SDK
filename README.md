@@ -12,9 +12,11 @@ Aetherion SDK is the Python side of the Aetherion project:
 
 - **Aetherion-app** — Android host, native transport, Notes API and plugin manager:
   <https://github.com/Animesh-Varma/Aetherion-app>
-- **Aetherion-hub** — public authoritative plugin metadata/README/bundle repository; the app
-  bundles a metadata snapshot and can sync newer manifests + READMEs (never `.py` bundles):
-  <https://github.com/Animesh-Varma/Aetherion-hub>
+- **Aetherion-hub** — public authoritative plugin metadata/README/bundle repository and web
+  storefront (`master` branch): <https://github.com/Animesh-Varma/Aetherion-hub> and
+  <https://animesh-varma.github.io/Aetherion-hub/>. The app bundles a metadata snapshot and can
+  sync newer manifests + READMEs (never `.py` bundles); each plugin installs only on explicit
+  request.
 - **Project pages / availability sketch:** <https://animesh-varma.github.io/Aetherion-SDK/>
 
 The SDK has no runtime dependencies (standard library only) and supports Python 3.8+. It builds
@@ -269,17 +271,17 @@ for display, versioning, authorship or verification.** Instead:
 
 - **Bundled plugins** are described by the app-owned manifest
   (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a quiet
-  **Built-in** badge with the manifest publisher.
+  **Included** badge with the manifest publisher.
 - **Hub plugins** are described by the authoritative manifest from the public Aetherion Hub.
   Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a matching module,
-  matching bundle SHA-256 and a unique ID that does not collide with built-ins. The app ships a
+  matching bundle SHA-256 and a unique ID that does not collide with includeds. The app ships a
   metadata snapshot (manifests + READMEs, never `.py`) and can sync newer metadata from the Hub
   into a local cache for the Hub tab. Hub metadata sync never downloads `.py` code; a bundle is
   fetched only when the user opens a Hub plugin page, reads the README, taps Install and
   completes the 10-second warning/consent, then the host verifies the manifest SHA-256 and
   static permissions before installing. **Signature/allowlist verification is not implemented
-  yet**, and Hub reviewed is a curation label, not a security audit. Hub metadata entries show
-  **Hub reviewed**; bundled plugins show **Built-in**.
+  yet**, and Reviewed is a curation label, not a security audit. Hub metadata entries show
+  **Reviewed**; bundled plugins show **Included**.
 - **Unofficial/custom plugins** imported from a local file show **Unofficial — at your own
   risk**, no publisher/version from Python constants, and the imported file's SHA-256 hash.
 
@@ -308,8 +310,9 @@ plugins):
 The host shows these scopes in an enable/install consent sheet and enforces the consented
 snapshot for actions and network hosts; for Hub plugins the authoritative manifest's scopes
 apply. Unofficial/custom plugins never get a persisted "don't ask again" option and re-prompt
-if their hash or scopes change. Hub-reviewed plugins may offer an opt-out for that plugin's
-unchanged updates only; new Hub installs and expanded scopes still prompt.
+if their hash or scopes change. Reviewed plugins may offer an opt-out for that plugin's
+unchanged updates only; new Hub installs, expanded scopes and background-sync changes still
+prompt.
 
 The host also reads the device's current media session (for plugins with `media.read`) and
 triggers background-capable plugins immediately when the playing track changes. That local
@@ -392,13 +395,16 @@ Initial entries are **Profile Viewer 0.0.1**, **Set Note 0.0.1** and **Euterpe 0
 manifest and index hashes bind each bundle by SHA-256; this is an integrity check, not a
 signature, and signature/allowlist verification remains future work. The app bundles a snapshot
 of the current Hub index/manifests/READMEs at build time (`tools/sync_hub_snapshot.py`) and the
-Hub tab lists it immediately; a **Sync** action fetches newer manifests + READMEs only from the
-public repository into the local cache. Plugin `.py` bundles are never downloaded by this sync.
+Hub tab lists it immediately (cards show short descriptions; the plugin page renders the README
+Markdown); **Sync** or pull-to-refresh fetches newer manifests + READMEs only from the public
+repository into the local cache. Plugin `.py` bundles are never downloaded by this sync; a bundle
+downloads only from a plugin page after Install and the 10-second warning/consent.
 
-Trust labels in the app: **Built-in** = app-owned bundled manifest; **Hub reviewed** = plugin
-listed in the authoritative Hub manifest (metadata cache/snapshot), not a security guarantee;
-**Unofficial — at your own risk** = local custom `.py` without an authoritative Hub manifest.
-All plugins run in-process and are not sandboxed. Hub bundle install is explicit per plugin:
+Trust labels in the app: **Reviewed** = plugin listed in the authoritative Hub manifest
+(metadata cache/snapshot), curation only, not a security audit; **Included** = future app-owned
+plugin from the app manifest (none in v0.0.1); **Unofficial — at your own risk** = local custom
+`.py` without an authoritative Hub manifest. All plugins run in-process and are not sandboxed.
+Hub bundle install is explicit per plugin:
 Hub plugin page → Install → 10-second warning/consent → SHA-256-verified `.py` download. The
 per-plugin "don't show this again" opt-out only skips repeat consent for that plugin's updates
 while scopes and `background_sync_seconds` are unchanged; background auto-updates require a
