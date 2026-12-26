@@ -101,6 +101,10 @@ def test_euterpe_metadata_and_schema():
     assert "{album}" in settings["playing_text"]["description"]
     assert "{last_listened_hm}" in settings["idle_text"]["description"]
     assert "{last_listened_mins}" in settings["idle_text"]["description"]
+    assert "{last_listened_at}" in settings["idle_text"]["description"]
+    assert "{last_listened_at_24}" in settings["idle_text"]["description"]
+    assert "4:54 AM" in settings["idle_text"]["description"]
+    assert "16:54" in settings["idle_text"]["description"]
     assert "never" in settings["idle_text"]["description"]
     assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
@@ -1040,3 +1044,50 @@ def test_euterpe_lastfm_feed_pubdate_sets_last_listened_timestamp():
     expected_ms = int(published.timestamp() * 1000)
     assert memory["last_listened_at_ms"] == expected_ms
     assert actions(transport, "misc.memory_save")[-1]["payload"]["value"] == expected_ms
+
+
+def test_last_listened_wall_clock_formats_12h_and_24h_in_local_timezone():
+    tz = timezone(timedelta(hours=5, minutes=30))
+    cases = [
+        (datetime(2026, 12, 3, 16, 54, tzinfo=tz), "3 dec at 4:54 PM", "3 dec at 16:54"),
+        (datetime(2026, 12, 3, 4, 5, tzinfo=tz), "3 dec at 4:05 AM", "3 dec at 04:05"),
+        (datetime(2026, 1, 1, 0, 5, tzinfo=tz), "1 jan at 12:05 AM", "1 jan at 00:05"),
+        (datetime(2026, 12, 3, 12, 7, tzinfo=tz), "3 dec at 12:07 PM", "3 dec at 12:07"),
+        (datetime(2026, 9, 9, 23, 0, tzinfo=tz), "9 sep at 11:00 PM", "9 sep at 23:00"),
+    ]
+    for dt, expected12, expected24 in cases:
+        ts_ms = int(dt.timestamp() * 1000)
+        assert euterpe._format_last_listened_at(ts_ms, tz=tz) == expected12
+        assert euterpe._format_last_listened_at_24(ts_ms, tz=tz) == expected24
+    assert euterpe._format_last_listened_at(None) == "never"
+    assert euterpe._format_last_listened_at_24(None) == "never"
+    assert euterpe._format_last_listened_at(0) == "never"
+    assert euterpe._format_last_listened_at_24(0) == "never"
+
+
+def test_last_listened_wall_clock_formats_differs_by_timezone():
+    instant = int(datetime(2026, 12, 3, 22, 30, tzinfo=timezone.utc).timestamp() * 1000)
+    utc = timezone.utc
+    plus2 = timezone(timedelta(hours=2))
+    assert euterpe._format_last_listened_at(instant, tz=utc) == "3 dec at 10:30 PM"
+    assert euterpe._format_last_listened_at_24(instant, tz=utc) == "3 dec at 22:30"
+    assert euterpe._format_last_listened_at(instant, tz=plus2) == "4 dec at 12:30 AM"
+    assert euterpe._format_last_listened_at_24(instant, tz=plus2) == "4 dec at 00:30"
+
+
+def test_idle_text_substitutes_wall_clock_variables_and_never_fallback():
+    tz = timezone(timedelta(hours=5, minutes=30))
+    ts_ms = int(datetime(2026, 12, 3, 16, 54, tzinfo=tz).timestamp() * 1000)
+    now_ms = ts_ms + 135 * 60_000
+    assert euterpe._format_idle_text(
+        "Last heard {last_listened_at} ({last_listened_at_24}); {last_listened_hm} / {last_listened_mins}",
+        ts_ms,
+        now_ms,
+        tz=tz,
+    ) == "Last heard 3 dec at 4:54 PM (3 dec at 16:54); 2 hours 15 mins / 135 mins"
+    assert euterpe._format_idle_text(
+        "Last heard {last_listened_at} / {last_listened_at_24} / {last_listened_hm} / {last_listened_mins}",
+        None,
+        now_ms,
+        tz=tz,
+    ) == "Last heard never / never / never / never"
