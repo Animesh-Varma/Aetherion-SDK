@@ -16,6 +16,13 @@ PLUGIN_DESCRIPTION = "Developer fixture covering all Notes options."
 PLUGIN_VERSION = "0.1.0"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Run notes test"
+PLUGIN_PERMISSIONS = {
+    "actions": ["notes.read", "notes.create", "notes.delete"],
+    "network_domains": [],
+    "storage": True,
+    "secrets": [],
+    "background_work": False,
+}
 from aetherion.ui import (
     BoolField,
     DropdownField,

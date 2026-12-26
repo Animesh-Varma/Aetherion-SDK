@@ -86,17 +86,20 @@ def test_euterpe_metadata_and_schema():
     settings = schema["settings"]
     assert set(settings) == {
         "username", "playing_text", "attach_music", "style",
-        "idle_mode", "idle_text", "idle_gif", "visibility", "comments_enabled",
+        "idle_mode", "idle_text", "idle_gif", "lastfm_fallback", "visibility", "comments_enabled",
     }
     assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
     assert "lfm.xiffy.nl" in settings["username"]["description"]
+    assert settings["lastfm_fallback"]["default"] is False
     assert settings["idle_mode"]["options"] == [
         "Text", "GIF", "Text + GIF", "Text + theme", "GIF + theme", "Text + GIF + theme"
     ]
     assert "no tracks" in settings["idle_mode"]["description"]
     assert settings["idle_gif"]["type"] == "gif_picker"
+    assert settings["idle_gif"]["persistent"] is True
     assert "Text + GIF" in settings["idle_gif"]["description"]
+    assert "non-sensitive" in settings["idle_gif"]["description"]
     style_ids = [item["id"] for item in settings["style"]["styles"]]
     assert style_ids[:5] == ["default", "mint", "sky", "blush", "disco"]
     assert "white" in style_ids and "red" in style_ids and "blue" in style_ids and "pink" in style_ids
@@ -536,3 +539,337 @@ def test_euterpe_stale_local_suppression_clears_after_different_fallback_track()
     assert later["ok"] is True
     assert not later.get("skipped")
     assert len(actions(transport, "notes.create")) == 2
+
+
+def _reset_euterpe_state():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+    euterpe._LAST_LOCAL_TRACK = None
+
+
+def _idle_handler(request):
+    if request["action"] == "media.now_playing":
+        return {"playing": False, "track": None}, "SUCCESS", None
+    if request["action"] == "net.get_text":
+        return {"text": feed_xml(track=False)}, "SUCCESS", None
+    return {}, "SUCCESS", None
+
+
+EXPECTED_COLORS = {
+    "default": "default",
+    "mint": {
+        "text_color_hex": "#132020",
+        "secondary_text_color_hex": "#132020",
+        "background_color_hex": "#81fa8d",
+        "activation_type": "eoy_2026_battery",
+    },
+    "disco": {
+        "text_color_hex": "#132020",
+        "secondary_text_color_hex": "#132020",
+        "background_color_hex": "#ff3fd5",
+        "activation_type": "eoy_2026_disco_ball",
+    },
+    "blue": {
+        "text_color_hex": "#FFFFFF",
+        "secondary_text_color_hex": "#FFFFFF",
+        "background_color_hex": "#0A84FF",
+        "activation_type": "user_led_customization",
+    },
+}
+
+
+def test_euterpe_idle_text_gif_and_theme_manual_payload():
+    _reset_euterpe_state()
+    transport = ScriptedTransport(_idle_handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text + GIF + theme",
+            "idle_text": "Taking a break",
+            "idle_gif": {"gif_media_id": "dummy-gif", "is_sticker": False},
+            "style": "disco",
+            "visibility": "Friends",
+            "comments_enabled": True,
+        },
+    )
+    assert result["ok"] is True
+    assert result["playing"] is False
+    assert result["has_gif"] is True
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Taking a break"
+    assert payload["gif"] == {"gif_media_id": "dummy-gif", "is_sticker": False}
+    assert payload["color"] == EXPECTED_COLORS["disco"]
+    assert payload["music"] is None
+
+
+def test_euterpe_auto_idle_text_gif_theme_flows_persisted_gif_and_style():
+    for style in ("mint", "blue"):
+        _reset_euterpe_state()
+        transport = ScriptedTransport(_idle_handler)
+        sdk = ATSDK(transport=transport)
+        result = euterpe.run(
+            sdk,
+            {
+                "username": "synthetic_user",
+                "idle_mode": "Text + GIF + theme",
+                "idle_text": "Taking a break",
+                "idle_gif": {"gif_media_id": "persisted-gif", "is_sticker": False},
+                "style": style,
+                "visibility": "Friends",
+                "comments_enabled": True,
+                "_auto_sync": True,
+            },
+        )
+        assert result["ok"] is True
+        assert result["playing"] is False
+        assert result["has_gif"] is True
+        created = actions(transport, "notes.create")
+        assert len(created) == 1
+        payload = created[0]["payload"]
+        assert payload["text"] == "Taking a break"
+        assert payload["gif"] == {"gif_media_id": "persisted-gif", "is_sticker": False}
+        assert payload["color"] == EXPECTED_COLORS[style]
+        assert payload["music"] is None
+
+
+def test_euterpe_auto_idle_gif_mode_without_gif_degrades_to_text():
+    _reset_euterpe_state()
+    transport = ScriptedTransport(_idle_handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "GIF",
+            "style": "default",
+            "visibility": "Friends",
+            "_auto_sync": True,
+        },
+    )
+    assert result["ok"] is True
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Not listening right now"
+    assert payload["gif"] is None
+    assert payload["color"] == "default"
+
+
+def test_euterpe_plugin_self_check_all_idle_modes_styles_and_gif_presence():
+    """Regression guard: every idle mode over default/theme/color with and without idle_gif."""
+    styles = ("default", "mint", "blue")
+    gif = {"gif_media_id": "dummy-gif", "is_sticker": False}
+    required_payload_keys = {
+        "text", "color", "music", "gif", "location", "visibility", "comments_enabled",
+    }
+    gif_modes = {"GIF", "Text + GIF", "GIF + theme", "Text + GIF + theme"}
+
+    # With an idle GIF selected, every mode succeeds with the expected payload shape.
+    for mode in euterpe.IDLE_MODES:
+        for style in styles:
+            _reset_euterpe_state()
+            transport = ScriptedTransport(_idle_handler)
+            sdk = ATSDK(transport=transport)
+            result = euterpe.run(
+                sdk,
+                {
+                    "username": "synthetic_user",
+                    "idle_mode": mode,
+                    "idle_text": "Idle text",
+                    "idle_gif": dict(gif),
+                    "style": style,
+                    "visibility": "Friends",
+                    "comments_enabled": True,
+                },
+            )
+            assert result["ok"] is True, (mode, style, result)
+            created = actions(transport, "notes.create")
+            assert len(created) == 1, (mode, style)
+            payload = created[0]["payload"]
+            assert required_payload_keys <= set(payload), (mode, style)
+            assert payload["text"] == "Idle text"
+            assert payload["music"] is None
+            assert payload["visibility"] == "FRIENDS"
+            if mode in gif_modes:
+                assert payload["gif"] == gif, (mode, style)
+            else:
+                assert payload["gif"] is None, (mode, style)
+            if style == "default":
+                # notes.create maps the named "gif" style to its protocol note_style 11.
+                expected_color = 11 if mode in gif_modes else "default"
+            else:
+                expected_color = EXPECTED_COLORS[style]
+            assert payload["color"] == expected_color, (mode, style)
+
+    # Without an idle GIF, automatic runs still succeed (degrading to text) for GIF modes,
+    # while manual runs return a structured validation error rather than raising.
+    for mode in euterpe.IDLE_MODES:
+        for style in styles:
+            _reset_euterpe_state()
+            transport = ScriptedTransport(_idle_handler)
+            sdk = ATSDK(transport=transport)
+            options = {
+                "username": "synthetic_user",
+                "idle_mode": mode,
+                "idle_text": "Idle text",
+                "style": style,
+                "visibility": "Friends",
+                "comments_enabled": True,
+            }
+            if mode in gif_modes:
+                manual = euterpe.run(sdk, options)
+                assert manual["ok"] is False, (mode, style)
+                assert "gif" in manual["error"].lower()
+                assert actions(transport, "notes.create") == []
+
+                _reset_euterpe_state()
+                auto_transport = ScriptedTransport(_idle_handler)
+                auto = euterpe.run(
+                    ATSDK(transport=auto_transport),
+                    dict(options, _auto_sync=True),
+                )
+                assert auto["ok"] is True, (mode, style, auto)
+                created = actions(auto_transport, "notes.create")
+                assert len(created) == 1, (mode, style)
+                payload = created[0]["payload"]
+                assert required_payload_keys <= set(payload), (mode, style)
+                assert payload["gif"] is None
+                assert payload["text"] == "Idle text"
+                expected_color = "default" if style == "default" else EXPECTED_COLORS[style]
+                assert payload["color"] == expected_color, (mode, style)
+            else:
+                result = euterpe.run(sdk, options)
+                assert result["ok"] is True, (mode, style, result)
+                created = actions(transport, "notes.create")
+                assert len(created) == 1, (mode, style)
+                payload = created[0]["payload"]
+                assert required_payload_keys <= set(payload), (mode, style)
+                assert payload["gif"] is None
+                assert payload["text"] == "Idle text"
+                expected_color = "default" if style == "default" else EXPECTED_COLORS[style]
+                assert payload["color"] == expected_color, (mode, style)
+
+
+def test_euterpe_media_access_confirmed_stopped_goes_idle_without_lastfm_poll():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+    euterpe._LAST_LOCAL_TRACK = None
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": True}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("confirmed stopped playback must not poll Last.fm feed")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "lastfm_fallback": False,
+            "idle_mode": "Text + GIF + theme",
+            "idle_text": "Not listening right now",
+            "idle_gif": {"gif_media_id": "persisted-gif", "is_sticker": False},
+            "style": "mint",
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    assert result["playing"] is False
+    assert actions(transport, "net.get_text") == []
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Not listening right now"
+    assert payload["gif"] == {"gif_media_id": "persisted-gif", "is_sticker": False}
+    assert payload["color"]["background_color_hex"] == "#81fa8d"
+
+
+def test_euterpe_lastfm_fallback_is_opt_in_when_media_access_unavailable():
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": False}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    off = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "lastfm_fallback": False,
+            "idle_mode": "Text",
+            "idle_text": "Not listening right now",
+        },
+    )
+    assert off["ok"] is True and off["playing"] is False
+    assert actions(transport, "net.get_text") == []
+    assert actions(transport, "notes.create")[0]["payload"]["text"] == "Not listening right now"
+
+    on_transport = ScriptedTransport(handler)
+    on = euterpe.run(
+        ATSDK(transport=on_transport),
+        {
+            "username": "synthetic_user",
+            "lastfm_fallback": True,
+            "idle_mode": "Text",
+            "idle_text": "Not listening right now",
+        },
+    )
+    assert on["ok"] is True and on["playing"] is True
+    assert len(actions(on_transport, "net.get_text")) == 1
+    assert "Synthetic Track" in actions(on_transport, "notes.create")[0]["payload"]["text"]
+
+
+def test_euterpe_works_without_username_when_local_media_or_idle():
+    def playing_handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": True, "media_access": True, "track": {"title": "Local Song", "artist": "Local Artist", "album": ""}}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("no feed poll when local track playing")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(playing_handler)
+    playing = euterpe.run(
+        ATSDK(transport=transport),
+        {"lastfm_fallback": False, "attach_music": False, "visibility": "Friends"},
+    )
+    assert playing["ok"] is True and playing["playing"] is True
+    assert "Local Song" in actions(transport, "notes.create")[0]["payload"]["text"]
+
+    def idle_handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "media_access": True, "track": None}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("no feed poll when confirmed idle")
+        return {}, "SUCCESS", None
+
+    idle_transport = ScriptedTransport(idle_handler)
+    idle = euterpe.run(
+        ATSDK(transport=idle_transport),
+        {"lastfm_fallback": False, "idle_mode": "Text", "idle_text": "Not listening right now"},
+    )
+    assert idle["ok"] is True and idle["playing"] is False
+    assert actions(idle_transport, "notes.create")[0]["payload"]["text"] == "Not listening right now"
+
+
+def test_euterpe_blank_username_errors_only_when_fallback_is_actually_used():
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": False}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("must validate username before network fetch")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {"lastfm_fallback": True, "idle_mode": "Text", "idle_text": "Not listening right now"},
+    )
+    assert result["ok"] is False
+    assert "last.fm username" in result["error"].lower()
+    assert actions(transport, "net.get_text") == []
+    assert actions(transport, "notes.create") == []

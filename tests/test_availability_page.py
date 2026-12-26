@@ -1,0 +1,141 @@
+from html.parser import HTMLParser
+from pathlib import Path
+
+PAGE_PATH = Path(__file__).resolve().parents[1] / "index.html"
+VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+}
+ITEM_SPAN_KEYS = {
+    "item-index": "index",
+    "item-name": "name",
+    "item-api": "api",
+}
+VERIFIED_INDICES = {"001", "002", "003", "004", "005", "027"}
+
+
+class AvailabilityParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.errors = []
+        self.items = []
+        self.current = None
+        self.capture = None
+        self.capture_buf = []
+        self.scripts = []
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attr_map = dict(attrs)
+        if tag in VOID_TAGS:
+            if tag == "script":
+                self.scripts.append(attr_map)
+            if tag == "link":
+                self.links.append(attr_map)
+            return
+        self.stack.append(tag)
+        if tag == "li" and "item" in attr_map.get("class", "").split():
+            self.current = {
+                "status": attr_map.get("data-status"),
+                "category": attr_map.get("data-category"),
+                "index": None,
+                "name": None,
+                "api": None,
+                "badge": None,
+            }
+            self.items.append(self.current)
+        if self.current is not None and tag == "span":
+            classes = attr_map.get("class", "").split()
+            for key in ("item-index", "item-name", "item-api", "status"):
+                if key in classes:
+                    self.capture = key
+                    self.capture_buf = []
+        if tag == "script":
+            self.scripts.append(attr_map)
+        if tag == "link":
+            self.links.append(attr_map)
+
+    def handle_startendtag(self, tag, attrs):
+        attr_map = dict(attrs)
+        if tag == "script":
+            self.scripts.append(attr_map)
+        if tag == "link":
+            self.links.append(attr_map)
+
+    def handle_data(self, data):
+        if self.capture is not None:
+            self.capture_buf.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in VOID_TAGS:
+            return
+        if self.capture is not None and tag == "span":
+            value = "".join(self.capture_buf).strip()
+            if self.current is not None:
+                if self.capture == "status":
+                    self.current["badge"] = value
+                else:
+                    self.current[ITEM_SPAN_KEYS[self.capture]] = value
+            self.capture = None
+            self.capture_buf = []
+        if not self.stack or self.stack[-1] != tag:
+            self.errors.append((tag, tuple(self.stack[-3:])))
+            return
+        self.stack.pop()
+        if tag == "li":
+            self.current = None
+
+
+def parse_page():
+    parser = AvailabilityParser()
+    parser.feed(PAGE_PATH.read_text(encoding="utf-8"))
+    parser.close()
+    return parser
+
+
+def test_availability_page_has_balanced_html():
+    parser = parse_page()
+    assert parser.errors == []
+    assert parser.stack == []
+
+
+def test_availability_page_lists_119_items_with_only_verified_ticked():
+    parser = parse_page()
+    items = parser.items
+    assert len(items) == 119
+    indices = [item["index"] for item in items]
+    assert len(set(indices)) == 119
+    assert sorted(indices) == [f"{number:03d}" for number in range(1, 120)]
+    assert all(item["name"] and item["api"] and item["category"] for item in items)
+
+    verified = [item for item in items if item["status"] == "verified"]
+    incoming = [item for item in items if item["status"] == "incoming"]
+    assert {item["index"] for item in verified} == VERIFIED_INDICES
+    assert len(verified) == 6
+    assert len(incoming) == 113
+    assert all(item["badge"] == "✓ Live-verified" for item in verified)
+    assert all(item["badge"] == "Incoming / planned" for item in incoming)
+
+    by_index = {item["index"]: item for item in items}
+    assert by_index["001"]["name"] == "Colour"
+    assert by_index["002"]["name"] == "Music"
+    assert by_index["003"]["name"] == "Visibility"
+    assert by_index["004"]["name"] == "GIF"
+    assert by_index["005"]["name"] == "Location"
+    assert by_index["027"]["name"] == "Post Count"
+    # Original requirement names stay unchanged.
+    assert by_index["072"]["name"] == "Mimic human"
+    assert by_index["096"]["name"] == "Set human jitter"
+
+
+def test_availability_page_uses_local_assets_and_current_wording():
+    html = PAGE_PATH.read_text(encoding="utf-8")
+    parser = parse_page()
+    assert [script.get("src") for script in parser.scripts] == ["theme.js"]
+    stylesheets = [link.get("href") for link in parser.links if link.get("rel") == "stylesheet"]
+    assert stylesheets == ["style.css"]
+    assert all("http://" not in script.get("src", "") and "https://" not in script.get("src", "")
+               for script in parser.scripts)
+    assert ("in " + "sdk") not in html.lower()
+    assert ("upcoming " + "/ planned") not in html.lower()

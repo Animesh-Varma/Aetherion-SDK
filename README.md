@@ -3,10 +3,10 @@
 **Python SDK, UI schema and plugin contract for Aetherion** — an early local-first Android
 Instagram protocol, Notes and plugin proof of concept.
 
-> **Status: public v0.0.1 preview.** Not production-ready, not undetectable, and not a general
-> automation platform. Use a test account and a device you control. Plugins run in-process in
-> the app's embedded Python runtime and are **not sandboxed**; true isolation is not implemented.
-> No PyPI package has been published yet.
+> **Status: public v0.0.1 (Hedgehog) preview.** Not production-ready and not a general
+> automation platform. No guarantee against detection, account enforcement, or platform changes;
+> use a test account and a device you control. Plugins run in-process in the app's embedded
+> Python runtime (Chaquopy) and are **not sandboxed**; true isolation is not implemented.
 
 Aetherion SDK is the Python side of the Aetherion project:
 
@@ -19,13 +19,22 @@ Aetherion SDK is the Python side of the Aetherion project:
 
 The SDK has no runtime dependencies (standard library only) and supports Python 3.8+. It builds
 JSON action envelopes, declares plugin UI schemas and carries plugin contracts; the Android host
-is authoritative for validation, permissions, consent, approvals and execution.
+is authoritative for validation, permissions, consent, approvals and execution. "Native"
+preparation means read-only on-device protocol requests matching the observed official client
+flow, designed to mirror native client requests; it is an optimized warm-up, with no guarantee
+against detection or enforcement.
 
 ---
 
 ## Install and test
 
-Run from the repository root (editable install):
+Install `aetherion-sdk` from PyPI (v0.0.1 is prepared for publishing; if it is not yet visible in your index, use the source fallback below):
+
+```bash
+python -m pip install aetherion-sdk
+```
+
+For development from a source checkout (editable install fallback):
 
 ```bash
 python -m pip install -e .
@@ -37,8 +46,23 @@ Run the test suite (pytest is the only test dependency):
 pytest
 ```
 
-The package is not published to PyPI yet. A `pyproject.toml` console script,
-`aetherion-plugins`, is available after installation for compiling plugin bundles.
+A `pyproject.toml` console script, `aetherion-plugins`, is available after installation for
+compiling plugin bundles. The PyPI distribution name is **`aetherion-sdk`**.
+
+### Publishing (trusted publisher)
+
+PyPI trusted-publisher fields for the maintainer:
+
+| Field | Value |
+|---|---|
+| PyPI Project Name | `aetherion-sdk` |
+| Owner | `animesh-varma` (GitHub login `Animesh-Varma`) |
+| Repository | `Aetherion-SDK` |
+| Workflow name | `publish.yml` |
+| Environment | `release` |
+
+The `publish.yml` workflow builds distributions on GitHub release and publishes through
+`pypa/gh-action-pypi-publish` using trusted publishing; no PyPI token is stored in the repo.
 
 ---
 
@@ -92,7 +116,7 @@ src/aetherion/
 ├─ modules/     notes, net, profile, feed, posts, stories, dm, ...
 ├─ ui/          UIBuilder, field types (including native pickers)
 ├─ plugins/     PluginLogger and host-facing plugin helpers
-└─ plugin_tools.py  `python -m aetherion.plugin_tools compile` dev tool
+└─ plugin_tools.py  `python -m aetherion.plugin_tools compile|check` dev tool
 examples/plugins/   bundled example plugins and the notes_test developer fixture
 tests/              pytest suite
 ```
@@ -113,7 +137,9 @@ positional calls keep working. A field with `persistent=True` asks the host to s
 value and restore it on the next render instead of resetting to `default`. Non-persistent fields
 reset to their default. Plugins should not mark secrets or one-shot IDs as persistent;
 `MusicPickerField` is intended to stay non-persistent because its value carries picker session
-data.
+data. Only a non-sensitive GIF picker choice may opt in to persistence (Euterpe's idle GIF is
+stored as `gif_media_id` + optional `is_sticker`, never title/preview URL; music and location
+pickers stay non-persistent).
 
 Picker field types are rendered natively by the host app:
 
@@ -130,7 +156,11 @@ Picker field types are rendered natively by the host app:
   returns the selected option id. Each option dict has `id`, `label`, `background_hex`,
   `text_hex` (and optional extra display keys).
 
-Picker selections carry one-shot session state and are treated as ephemeral by the host.
+By default, picker selections carry one-shot session state and are treated as ephemeral by the
+host. Per-note pickers in Set Note remain ephemeral; a `GifPickerField` may ask the host to
+persist a non-sensitive choice with `persistent=True` (Euterpe's idle GIF is stored only as
+`gif_media_id` + optional `is_sticker`, never preview URLs). Music and location pickers are
+never persisted.
 
 ```python
 from aetherion.ui import DropdownField, StringField, UIBuilder
@@ -165,13 +195,20 @@ The example plugins are:
   profile in the app, including private profiles visible to a mutual follower.
 - `examples/plugins/set_note.py` (**Set Note**) — share a note with text, native music search,
   location, GIF, themes or normal colors, audience and comments.
-- `examples/plugins/euterpe.py` (**Euterpe v0.0.1**) — share the current/latest track as a Note.
-  When the device exposes a playing media session (`sdk.media.now_playing()`, `media.read`
-  scope) it uses that immediately without network polling; otherwise it falls back to a Last.fm
-  username and the public community feed at `lfm.xiffy.nl` (no API key or secret). Supports
-  themes, normal `user_led_customization` colors, optional matching music, text/GIF idle
-  fallbacks (Text, GIF, Text + GIF, and theme combinations), `background_work` with host
-  auto-sync, and duplicate-write suppression during auto-sync (`_auto_sync`).
+- `examples/plugins/euterpe.py` (**Euterpe v0.0.1**) — share the currently playing track as a
+  Note. Local now-playing comes live from the device media session (`sdk.media.now_playing()`,
+  `media.read` scope) without network polling. When notification access confirms nothing is
+  playing (or media access is unavailable and the opt-in fallback is off), it writes the idle
+  Note instead of showing a stale track. An optional `lastfm_fallback` setting (off by default)
+  reads the public community feed at `lfm.xiffy.nl` with only a username (no API key/secret;
+  username is only required when this fallback is used);
+  that feed is the latest *scrobbled* track, not live now-playing, so it is explicit opt-in and
+  documented as a limitation. Supports themes, normal `user_led_customization` colors, optional
+  matching music, text/GIF idle fallbacks (Text, GIF, Text + GIF, themed combinations, including
+  persisted idle GIF + theme + text), and `background_work`. Background auto-sync is experimental
+  and requires separate explicit opt-in consent; auto-sync also suppresses duplicate writes
+  (`_auto_sync`). The idle GIF is stored only as `gif_media_id`/`is_sticker`, while per-note
+  pickers in Set Note remain ephemeral.
 - `examples/plugins/notes_test.py` — a developer fixture covering the raw Notes parameter
   surface.
 
@@ -237,9 +274,12 @@ for display, versioning, authorship or verification.** Instead:
   Host manifest checks require `source: "hub"`, `hub_reviewed: true`, a matching module,
   matching bundle SHA-256 and a unique ID that does not collide with built-ins. The app ships a
   metadata snapshot (manifests + READMEs, never `.py`) and can sync newer metadata from the Hub
-  into a local cache for the Hub tab. **Signature/allowlist verification is not implemented
-  yet**; there is no live bundle download/install flow. Hub metadata entries show **Hub
-  reviewed** (a curation label, not a security guarantee); bundled plugins show **Built-in**.
+  into a local cache for the Hub tab. Hub metadata sync never downloads `.py` code; a bundle is
+  fetched only when the user opens a Hub plugin page, reads the README, taps Install and
+  completes the 10-second warning/consent, then the host verifies the manifest SHA-256 and
+  static permissions before installing. **Signature/allowlist verification is not implemented
+  yet**, and Hub reviewed is a curation label, not a security audit. Hub metadata entries show
+  **Hub reviewed**; bundled plugins show **Built-in**.
 - **Unofficial/custom plugins** imported from a local file show **Unofficial — at your own
   risk**, no publisher/version from Python constants, and the imported file's SHA-256 hash.
 
@@ -260,7 +300,7 @@ plugins):
 |---|---|
 | `actions` | Host action scopes the plugin may call: `profile.read`, `notes.read`, `notes.create`, `notes.delete` (as applicable). |
 | `network_domains` | Exact HTTPS hostnames allowed for host-mediated external reads (`sdk.net.get_json` / `sdk.net.get_text`). No wildcard or subdomain matching. |
-| `storage` | Whether the plugin may persist non-ephemeral settings. Picker selections are always ephemeral. |
+| `storage` | Whether the plugin may persist non-ephemeral settings. Picker selections are ephemeral by default; only a non-sensitive GIF picker choice explicitly marked `persistent=True` (Euterpe's idle GIF) is stored, sanitized to `gif_media_id`/`is_sticker`. Music/location pickers are never stored. |
 | `secrets` | Field names the host may store as Keystore-backed encrypted secrets (AES-GCM) and mask in the UI. |
 | `background_work` | Explicit permission for plugin work outside the foreground; default `false`. |
 | `no_step` | Default `false`: the host automatically performs the relevant native read-only preparation before SDK actions (composer preloads before `notes.create`, music shelf/filters before `notes.find_music`, profile/notes refreshes before profile/notes reads). Set `true` only if a plugin deliberately opts out; plugins should not script those steps themselves. |
@@ -272,17 +312,24 @@ if their hash or scopes change. Hub-reviewed plugins may offer an opt-out for th
 unchanged updates only; new Hub installs and expanded scopes still prompt.
 
 The host also reads the device's current media session (for plugins with `media.read`) and
-triggers background-capable plugins immediately when the playing track changes. A Hub manifest
-may set `background_sync_seconds` (Euterpe uses `60`) as a low-frequency fallback interval; no
-network poll occurs while local now-playing metadata is available. Euterpe's auto mode
-suppresses duplicate Note writes until the track/text/theme/username/source changes; because
-GIF picker values are ephemeral, an automatic GIF idle run falls back to text. After local
-playback stops, the host waits two minutes before running an idle check and does not let the
-Last.fm fallback feed overwrite the note during that grace period. Once local media has been
-observed, the host follows device playback and suppresses the fallback feed until the idle check
-(or a process restart); Euterpe ignores the stale recent scrobble from that fallback until a
-different track appears. `profile_viewer` and
-`set_note` remain foreground-only.
+triggers background-capable plugins immediately when the playing track changes. That local
+media session is live now-playing. A Hub manifest may set `background_sync_seconds` (Euterpe's
+manifest default is `300`, i.e. 5 minutes) as a low-frequency fallback interval, with adaptive
+exponential backoff in host scheduling; no network poll occurs while local now-playing metadata
+is available. `media.now_playing()` returns `media_access` alongside `playing`/`track`; when it
+is true and `playing` is false, Euterpe uses the idle Note rather than showing a stale track. The
+public `lfm.xiffy.nl` feed only exposes the latest *scrobbled* track, not live now-playing, so
+Euterpe's `lastfm_fallback` setting defaults to off and is explicit opt-in when media access is
+unavailable. Euterpe's auto mode suppresses duplicate Note writes until the
+track/text/theme/username/source changes; its idle GIF is persisted only as
+`gif_media_id`/`is_sticker` and flows into automatic idle notes, and an automatic GIF idle run
+with no GIF available still falls back to text. Background auto-sync is experimental and
+requires separate explicit opt-in consent. After local playback stops, the host waits two
+minutes before running an idle check and does not let the fallback feed overwrite the note
+during that grace period. Once local media has been observed, the host follows device playback
+and suppresses the fallback feed until the idle check (or a process restart); Euterpe ignores
+the stale recent scrobble from that fallback until a different track appears. `profile_viewer`
+and `set_note` remain foreground-only.
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
 Review custom plugin files before importing, use only plugins you trust, and treat all plugins
@@ -320,6 +367,13 @@ manifest is **dev tooling and not authoritative** for display or trust; the app 
 bundled manifest or the Hub manifest for the bundle. Local **Add plugin** accepts only `.py`
 files; compiled `.pyc` bundles require an authoritative Hub manifest.
 
+To validate plugins locally without running them, check metadata, the top-level literal
+`PLUGIN_PERMISSIONS` and the `build_ui()` schema:
+
+```bash
+python -m aetherion.plugin_tools check examples/plugins
+```
+
 ---
 
 ## Hub structure and trust labels
@@ -344,8 +398,12 @@ public repository into the local cache. Plugin `.py` bundles are never downloade
 Trust labels in the app: **Built-in** = app-owned bundled manifest; **Hub reviewed** = plugin
 listed in the authoritative Hub manifest (metadata cache/snapshot), not a security guarantee;
 **Unofficial — at your own risk** = local custom `.py` without an authoritative Hub manifest.
-All plugins run in-process and are not sandboxed. No live Hub bundle install/update flow is
-implemented yet.
+All plugins run in-process and are not sandboxed. Hub bundle install is explicit per plugin:
+Hub plugin page → Install → 10-second warning/consent → SHA-256-verified `.py` download. The
+per-plugin "don't show this again" opt-out only skips repeat consent for that plugin's updates
+while scopes and `background_sync_seconds` are unchanged; background auto-updates require a
+separate explicit opt-in. There is no live Hub bundle update feed beyond this explicit install
+flow.
 
 ## Profile API
 
@@ -364,8 +422,10 @@ display. The host classifies this action as `profile.read`.
   plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the public community Last.fm RSS
   feed) and declares that scope via `PLUGIN_PERMISSIONS`.
 - `sdk.media.now_playing()` (READ, `media.read` scope) returns the host's current device media
-  session metadata (`playing`, `track` with title/artist/album/source) captured event-driven
-  from notification-listener media sessions; it avoids network polling when music is playing.
+  session metadata (`playing`, `media_access`, `track` with title/artist/album/source) captured
+  event-driven from notification-listener media sessions; `media_access` reports whether
+  notification-listener access is granted so a plugin can distinguish "nothing playing" from
+  "no media access". It avoids network polling when music is playing.
 - `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query behavior. Passing
   `title` and `artist` lets the host try a few normalized query variants and rank candidates by
   title/artist similarity, rejecting covers by other artists; `album` is forwarded for future
@@ -480,21 +540,23 @@ schema registration. See `src/aetherion/modules/` for each module's methods.
 
 ## Project status and limits
 
-- Early public PoC (v0.0.1); not published to PyPI; no production or security claims; no sandbox for
-  in-process plugins.
-- The Hub metadata snapshot/sync lists manifests and READMEs, but there is no live Hub bundle
-  install/update flow and no signature/allowlist verification yet.
+- Early public PoC (v0.0.1); no production or security claims; no sandbox for in-process plugins.
+- The Hub metadata snapshot/sync lists manifests and READMEs only. Hub bundles can be installed
+  explicitly from a plugin page after the 10-second warning/consent and manifest SHA-256
+  verification; there is no signature/allowlist verification yet.
 - The Hub repo is public with v0.0.1 plugin entries under `plugins/<id>/`; the app bundles a
   metadata snapshot at release time (see `tools/sync_hub_snapshot.py` in Aetherion-app).
 - Live testing is limited to a test account and rooted physical test device; 2FA is not
   automated and write scope is Notes-focused. Protocol behaviour can change and platform
   enforcement/account risk remains.
-- The SDK availability page (the original 119-item list, 114 In SDK / 5 Upcoming / planned) is
-  at <https://animesh-varma.github.io/Aetherion-SDK/>, served from repo-root `index.html`,
+- The SDK availability page lists the original 119 items with only live-verified items ticked
+  and the remainder marked incoming / planned, at
+  <https://animesh-varma.github.io/Aetherion-SDK/>, served from repo-root `index.html`,
   `style.css` and `theme.js`; it may lag this README.
 
 ## License
 
-The repository is currently licensed under **GPL-3.0-or-later** (see `LICENSE` and
-`pyproject.toml`). The final project-wide license choice is deferred and intended to be unified
-across Aetherion repositories later.
+Copyright (C) 2026 Animesh Varma.
+
+Licensed under the **Apache License, Version 2.0** (see `LICENSE` and `pyproject.toml`). You may
+use, modify and redistribute the SDK under the terms of that license.

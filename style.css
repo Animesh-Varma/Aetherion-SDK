@@ -9,12 +9,12 @@
   --faint: #666666;
   --line: #e2e2de;
   --line-strong: #cfcfca;
-  --in: #17603a;
-  --in-bg: #e8f4ec;
-  --in-border: rgba(23, 96, 58, 0.28);
-  --planned: #7a4f00;
-  --planned-bg: #fbf1dd;
-  --planned-border: rgba(122, 79, 0, 0.28);
+  --verified: #17603a;
+  --verified-bg: #e8f4ec;
+  --verified-border: rgba(23, 96, 58, 0.28);
+  --incoming: #7a4f00;
+  --incoming-bg: #fbf1dd;
+  --incoming-border: rgba(122, 79, 0, 0.28);
   --focus: #171717;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -31,12 +31,12 @@
   --faint: #8d8d8d;
   --line: #2b2b2b;
   --line-strong: #3d3d3d;
-  --in: #8fd694;
-  --in-bg: rgba(143, 214, 148, 0.12);
-  --in-border: rgba(143, 214, 148, 0.28);
-  --planned: #e6c47a;
-  --planned-bg: rgba(230, 196, 122, 0.12);
-  --planned-border: rgba(230, 196, 122, 0.28);
+  --verified: #8fd694;
+  --verified-bg: rgba(143, 214, 148, 0.12);
+  --verified-border: rgba(143, 214, 148, 0.28);
+  --incoming: #e6c47a;
+  --incoming-bg: rgba(230, 196, 122, 0.12);
+  --incoming-border: rgba(230, 196, 122, 0.28);
   --focus: #e6e6e6;
 }
 
@@ -52,12 +52,12 @@
     --faint: #8d8d8d;
     --line: #2b2b2b;
     --line-strong: #3d3d3d;
-    --in: #8fd694;
-    --in-bg: rgba(143, 214, 148, 0.12);
-    --in-border: rgba(143, 214, 148, 0.28);
-    --planned: #e6c47a;
-    --planned-bg: rgba(230, 196, 122, 0.12);
-    --planned-border: rgba(230, 196, 122, 0.28);
+    --verified: #8fd694;
+    --verified-bg: rgba(143, 214, 148, 0.12);
+    --verified-border: rgba(143, 214, 148, 0.28);
+    --incoming: #e6c47a;
+    --incoming-bg: rgba(230, 196, 122, 0.12);
+    --incoming-border: rgba(230, 196, 122, 0.28);
     --focus: #e6e6e6;
   }
 }
@@ -295,8 +295,8 @@ h3 {
   line-height: 1.3;
 }
 
-.stat-in .stat-value { color: var(--in); }
-.stat-planned .stat-value { color: var(--planned); }
+.stat-verified .stat-value { color: var(--verified); }
+.stat-incoming .stat-value { color: var(--incoming); }
 
 .legend {
   margin: 14px 0 22px;
@@ -409,10 +409,6 @@ h3 {
   scroll-margin-top: 16px;
 }
 
-#upcoming {
-  scroll-margin-top: 16px;
-}
-
 .category-head {
   display: flex;
   flex-wrap: wrap;
@@ -488,16 +484,16 @@ h3 {
   border: 1px solid transparent;
 }
 
-.status-in {
-  color: var(--in);
-  background: var(--in-bg);
-  border-color: var(--in-border);
+.status-verified {
+  color: var(--verified);
+  background: var(--verified-bg);
+  border-color: var(--verified-border);
 }
 
-.status-planned {
-  color: var(--planned);
-  background: var(--planned-bg);
-  border-color: var(--planned-border);
+.status-incoming {
+  color: var(--incoming);
+  background: var(--incoming-bg);
+  border-color: var(--incoming-border);
 }
 
 /* Footer */

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "aetherion-sdk"
 version = "0.0.1"
-license = "GPL-3.0-or-later"
+license = "Apache-2.0"
 authors = [
   { name="Animesh Varma", email="202616449+Animesh-Varma@users.noreply.github.com" },
 ]
@@ -14,14 +14,14 @@ readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
 ]
 dependencies = []
 
 [project.urls]
-"Homepage" = "https://github.com/Animesh-varma/Aetherion-SDK"
-"Bug Tracker" = "https://github.com/Animesh-varma/Aetherion-SDK/issues"
+"Homepage" = "https://github.com/Animesh-Varma/Aetherion-SDK"
+"Bug Tracker" = "https://github.com/Animesh-Varma/Aetherion-SDK/issues"
 
 [project.scripts]
 aetherion-plugins = "aetherion.plugin_tools:main"
