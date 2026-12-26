@@ -1,6 +1,13 @@
 import pytest
 from aetherion.ui.builder import UIBuilder
-from aetherion.ui.fields import BoolField, IntField, StringField, DropdownField, OAuthField
+from aetherion.ui.fields import (
+    BoolField,
+    IntField,
+    StringField,
+    DropdownField,
+    OAuthField,
+    MusicPickerField,
+)
 from aetherion import AetherionSDK as ATSDK
 
 
@@ -109,3 +116,22 @@ def test_field_persistent_true_roundtrip_in_schema():
     assert schema["settings"]["theme"]["options"] == ["Dark", "Light"]
     assert schema["settings"]["auth"]["icon"] == "ic_icon"
     assert "default" not in schema["settings"]["auth"]
+
+
+def test_music_picker_field_schema_and_defaults():
+    ui = UIBuilder(
+        title="Note",
+        description="Set a note with music.",
+        settings={
+            "music": MusicPickerField(
+                label="Music",
+                description="Pick a song.",
+            )
+        },
+    )
+    field = ui.to_schema()["settings"]["music"]
+    assert field["type"] == "music_picker"
+    assert field["label"] == "Music"
+    assert field["description"] == "Pick a song."
+    assert field["default"] is None
+    assert field["persistent"] is False
