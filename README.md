@@ -267,7 +267,7 @@ unchanged updates only; new Hub installs and expanded scopes still prompt.
 
 A Hub manifest may also set `background_sync_seconds` (Euterpe 1.2 uses `7`) to let the host
 auto-run a background-capable plugin at a fixed interval while it is enabled and consented.
-Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme changes.
+Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme/username changes; because GIF picker values are ephemeral, an automatic GIF idle run falls back to text.
 `profile_viewer` and `set_note` remain foreground-only.
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.

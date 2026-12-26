@@ -368,7 +368,28 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     assert len(actions(transport, "notes.create")) == 2
     assert actions(transport, "notes.create")[-1]["payload"]["text"] == "Different Song — Synthetic Artist"
 
+    # Changing the username invalidates the auto-sync snapshot even with the same feed.
+    other_user = euterpe.run(sdk, dict(options, username="synthetic_user_2"))
+    assert other_user["ok"] is True
+    assert not other_user.get("skipped")
+    assert len(actions(transport, "notes.create")) == 3
+
     # Manual runs are not suppressed by the auto-sync cache.
     manual = euterpe.run(sdk, {k: v for k, v in options.items() if k != "_auto_sync"})
     assert manual["ok"] is True
-    assert len(actions(transport, "notes.create")) == 3
+    assert len(actions(transport, "notes.create")) == 4
+
+    # Ephemeral GIF picker is absent in auto runs: fall back to text instead of erroring.
+    idle_transport = ScriptedTransport(lambda r: (
+        ({"text": feed_xml(track=False)}, "SUCCESS", None)
+        if r["action"] == "net.get_text" else ({}, "SUCCESS", None)
+    ))
+    idle_sdk = ATSDK(transport=idle_transport)
+    idle = euterpe.run(
+        idle_sdk,
+        {"username": "synthetic_user", "idle_mode": "GIF", "style": "default", "_auto_sync": True},
+    )
+    assert idle["ok"] is True
+    idle_payload = actions(idle_transport, "notes.create")[0]["payload"]
+    assert idle_payload["text"] == "Not listening right now"
+    assert idle_payload["gif"] is None
