@@ -316,8 +316,10 @@ def run(
         style = _style_payload(options)
         visibility = _visibility(options)
         comments_enabled = bool(options.get("comments_enabled", True))
+        auto_sync = bool(options.get("_auto_sync", False))
 
-        logger("Checking Last.fm…")
+        if not auto_sync:
+            logger("Checking Last.fm…")
         net_response = sdk.net.get_text(_lastfm_feed_url(username))
         if not isinstance(net_response, dict) or net_response.get("status") != "SUCCESS":
             error = None
@@ -331,24 +333,15 @@ def run(
 
         music: Optional[Dict[str, Any]] = None
         gif: Optional[Dict[str, Any]] = None
+        attach_music = bool(options.get("attach_music", True))
         if track is not None:
             template = str(options.get("playing_text") or "Listening to {title} — {artist}")
             text = _format_text(template, track)
             if not text:
                 raise ValueError("Add text for when a track is found.")
-            if bool(options.get("attach_music", True)):
-                logger("Looking for the song on Instagram…")
-                music_response = sdk.notes.find_music(
-                    title=track["title"],
-                    artist=track["artist"],
-                    album=track.get("album") or None,
-                )
-                if isinstance(music_response, dict) and music_response.get("status") == "SUCCESS":
-                    data = music_response.get("data") if isinstance(music_response.get("data"), dict) else {}
-                    music = _clean_music(data.get("music"))
-                else:
-                    logger("Could not find an exact music match; using text.")
-            color: Any = style if style is not None else ("music" if music is not None else "default")
+            color_intent: Any = style if style is not None else (
+                "music" if attach_music else "default"
+            )
         else:
             mode = str(options.get("idle_mode") or "Text").strip()
             if mode not in IDLE_MODES:
@@ -364,19 +357,13 @@ def run(
                     raise ValueError("Pick an idle GIF or change the idle mode.")
             if not text and gif is None:
                 raise ValueError("Add idle text or pick an idle GIF.")
-            if style is not None:
-                color = style
-            elif gif is not None:
-                color = "gif"
-            else:
-                color = "default"
+            color_intent = style if style is not None else ("gif" if gif is not None else "default")
 
-        auto_sync = bool(options.get("_auto_sync", False))
         signature_payload = {
             "track": track,
             "text": text,
-            "color": color,
-            "music": music,
+            "style_or_color": style,
+            "attach_music": attach_music if track is not None else False,
             "gif": gif,
             "visibility": visibility,
             "comments_enabled": comments_enabled,
@@ -390,17 +377,35 @@ def run(
             and signature == _LAST_AUTO_SIGNATURE
             and (time.time() - _LAST_AUTO_AT) < _AUTO_REFRESH_SECONDS
         ):
-            logger("Note is already up to date.")
             return {
                 "ok": True,
                 "action": "notes.create",
                 "status": "SUCCESS",
                 "message": "Note already up to date.",
                 "skipped": True,
-                "has_music": music is not None,
+                "has_music": False,
                 "has_gif": gif is not None,
                 "playing": track is not None,
             }
+
+        if track is not None and attach_music:
+            logger("Looking for the song on Instagram…")
+            music_response = sdk.notes.find_music(
+                title=track["title"],
+                artist=track["artist"],
+                album=track.get("album") or None,
+            )
+            if isinstance(music_response, dict) and music_response.get("status") == "SUCCESS":
+                data = music_response.get("data") if isinstance(music_response.get("data"), dict) else {}
+                music = _clean_music(data.get("music"))
+            else:
+                logger("Could not find an exact music match; using text.")
+
+        color: Any
+        if track is not None:
+            color = style if style is not None else ("music" if music is not None else "default")
+        else:
+            color = color_intent
 
         logger("Updating your note…")
         response = sdk.notes.create(
