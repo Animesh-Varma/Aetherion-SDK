@@ -495,3 +495,44 @@ def test_euterpe_fallback_ignores_previously_played_local_track_after_idle():
     assert result["ok"] is True
     assert result.get("skipped") is True
     assert actions(transport, "notes.create") == []
+
+
+def test_euterpe_stale_local_suppression_clears_after_different_fallback_track():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+    euterpe._LAST_LOCAL_TRACK = ("old song", "old artist")
+
+    feed = {"title": "Old Song", "artist": "Old Artist"}
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(artist=feed["artist"], title=feed["title"])}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "username": "synthetic_user",
+        "idle_mode": "Text",
+        "idle_text": "Not listening right now",
+        "visibility": "Friends",
+        "_auto_sync": True,
+    }
+    skipped = euterpe.run(sdk, options)
+    assert skipped.get("skipped") is True
+    assert actions(transport, "notes.create") == []
+
+    feed.update(title="New Song", artist="New Artist")
+    accepted = euterpe.run(sdk, options)
+    assert accepted["ok"] is True
+    assert not accepted.get("skipped")
+    assert euterpe._LAST_LOCAL_TRACK is None
+    assert len(actions(transport, "notes.create")) == 1
+
+    feed.update(title="Old Song", artist="Old Artist")
+    later = euterpe.run(sdk, options)
+    assert later["ok"] is True
+    assert not later.get("skipped")
+    assert len(actions(transport, "notes.create")) == 2
