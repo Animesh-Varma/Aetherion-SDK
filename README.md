@@ -473,10 +473,10 @@ title/artist matching.
 
 ## Modules
 
-`AetherionSDK` exposes module namespaces for `notes`, `net`, `feed`, `posts` (including nested
-comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`, `info`,
-`account`, `data_fetching`, `search`, `live`, `misc`, `events`, and UI schema registration. See
-`src/aetherion/modules/` for each module's methods.
+`AetherionSDK` exposes module namespaces for `notes`, `net`, `media` (`sdk.media.now_playing`),
+`feed`, `posts` (including nested comments), `stories`, `highlights`, `profile`, `dm`, `groups`,
+`suggested_users`, `info`, `account`, `data_fetching`, `search`, `live`, `misc`, `events`, and UI
+schema registration. See `src/aetherion/modules/` for each module's methods.
 
 ## Project status and limits
 
@@ -489,9 +489,9 @@ comments), `stories`, `highlights`, `profile`, `dm`, `groups`, `suggested_users`
 - Live testing is limited to a test account and rooted physical test device; 2FA is not
   automated and write scope is Notes-focused. Protocol behaviour can change and platform
   enforcement/account risk remains.
-- The SDK availability page (parts of the original 119-item list incorporated in the SDK) is
-  at <https://animesh-varma.github.io/Aetherion-SDK/>.
-  (served from repo-root `index.html`; it may lag this README).
+- The SDK availability page (the original 119-item list, 114 In SDK / 5 Upcoming / planned) is
+  at <https://animesh-varma.github.io/Aetherion-SDK/>, served from repo-root `index.html`,
+  `style.css` and `theme.js`; it may lag this README.
 
 ## License
 
