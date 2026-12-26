@@ -85,7 +85,7 @@ def test_euterpe_metadata_and_schema():
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "username", "playing_text", "attach_music", "style", "color",
+        "username", "playing_text", "attach_music", "style",
         "idle_mode", "idle_text", "idle_gif", "visibility", "comments_enabled",
     }
     assert "api_key" not in settings
@@ -97,10 +97,9 @@ def test_euterpe_metadata_and_schema():
     assert "no tracks" in settings["idle_mode"]["description"]
     assert settings["idle_gif"]["type"] == "gif_picker"
     assert "Text + GIF" in settings["idle_gif"]["description"]
-    assert settings["color"]["type"] == "style_picker"
-    color_ids = [item["id"] for item in settings["color"]["styles"]]
-    assert color_ids[:3] == ["default", "white", "black"]
-    assert "red" in color_ids and "blue" in color_ids
+    style_ids = [item["id"] for item in settings["style"]["styles"]]
+    assert style_ids[:5] == ["default", "mint", "sky", "blush", "disco"]
+    assert "white" in style_ids and "red" in style_ids and "blue" in style_ids and "pink" in style_ids
     assert settings["style"]["type"] == "style_picker"
     json.dumps(schema)
 
@@ -280,8 +279,7 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
         sdk,
         {
             "username": "synthetic_user",
-            "style": "default",
-            "color": "blue",
+            "style": "blue",
             "attach_music": True,
             "visibility": "Friends",
         },
@@ -309,7 +307,7 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
             "idle_mode": "Text + GIF",
             "idle_text": "Taking a break",
             "idle_gif": {"gif_media_id": "dummy-gif", "is_sticker": False},
-            "color": "pink",
+            "style": "pink",
             "visibility": "Friends",
         },
     )
@@ -320,19 +318,18 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
     assert payload["color"]["activation_type"] == "user_led_customization"
     assert payload["color"]["background_color_hex"] == "#FF2D55"
 
-    both = euterpe.run(
+    invalid = euterpe.run(
         idle_sdk,
         {
             "username": "synthetic_user",
             "idle_mode": "Text",
             "idle_text": "x",
-            "style": "mint",
-            "color": "blue",
+            "style": "not-a-style",
             "visibility": "Friends",
         },
     )
-    assert both["ok"] is False
-    assert "either a theme or a normal color" in both["error"].lower()
+    assert invalid["ok"] is False
+    assert "valid theme or normal color" in invalid["error"].lower()
 
 
 def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():

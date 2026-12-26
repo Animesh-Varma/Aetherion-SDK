@@ -71,6 +71,7 @@ COLOR_PROTOCOL = {
     for item in COLOR_OPTIONS
     if item["id"] != "default"
 }
+STYLE_OPTIONS.extend(item for item in COLOR_OPTIONS if item["id"] != "default")
 
 IDLE_MODES = [
     "Text",
@@ -129,14 +130,7 @@ def build_ui() -> UIBuilder:
                 label="Theme",
                 options=STYLE_OPTIONS,
                 default="default",
-                description="Animated Instagram theme. Pick either a theme or a normal color.",
-                persistent=True,
-            ),
-            "color": StylePickerField(
-                label="Normal color",
-                options=COLOR_OPTIONS,
-                default="default",
-                description="Plain background and text color; works with text, GIF and music notes. Pick either a color or a theme.",
+                description="Pick an animated theme or a normal color. Colors also work with music and GIF notes.",
                 persistent=True,
             ),
             "idle_mode": DropdownField(
@@ -206,35 +200,23 @@ def _clean_gif(raw: Any) -> Optional[Dict[str, Any]]:
 
 
 def _style_payload(options: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    theme_id = str(options.get("style") or "default").strip().lower()
-    color_id = str(options.get("color") or "default").strip().lower()
-    if theme_id in ("", "default"):
-        theme_id = "default"
-    if color_id in ("", "default"):
-        color_id = "default"
-    if theme_id != "default" and theme_id not in STYLE_PROTOCOL:
-        raise ValueError("Pick a valid theme.")
-    if color_id != "default" and color_id not in COLOR_PROTOCOL:
-        raise ValueError("Pick a valid normal color.")
-    if theme_id != "default" and color_id != "default":
-        raise ValueError("Pick either a theme or a normal color, not both.")
-    if theme_id != "default":
-        background_hex, activation = STYLE_PROTOCOL[theme_id]
-        return {
-            "text_color_hex": STYLE_TEXT_HEX,
-            "secondary_text_color_hex": STYLE_TEXT_HEX,
-            "background_color_hex": background_hex,
-            "activation_type": activation,
-        }
-    if color_id != "default":
-        background_hex, text_hex = COLOR_PROTOCOL[color_id]
-        return {
-            "text_color_hex": text_hex,
-            "secondary_text_color_hex": text_hex,
-            "background_color_hex": background_hex,
-            "activation_type": "user_led_customization",
-        }
-    return None
+    style_id = str(options.get("style") or "default").strip().lower()
+    if style_id in ("", "default"):
+        return None
+    if style_id in STYLE_PROTOCOL:
+        background_hex, activation = STYLE_PROTOCOL[style_id]
+        text_hex = STYLE_TEXT_HEX
+    elif style_id in COLOR_PROTOCOL:
+        background_hex, text_hex = COLOR_PROTOCOL[style_id]
+        activation = "user_led_customization"
+    else:
+        raise ValueError("Pick a valid theme or normal color.")
+    return {
+        "text_color_hex": text_hex,
+        "secondary_text_color_hex": text_hex,
+        "background_color_hex": background_hex,
+        "activation_type": activation,
+    }
 
 
 def _visibility(options: Dict[str, Any]) -> str:
