@@ -83,10 +83,10 @@ GIF_FIELD = {
 def test_plugin_metadata_is_declared_in_python():
     assert profile_viewer.PLUGIN_ID == "profile_viewer"
     assert profile_viewer.PLUGIN_TITLE == "Profile Viewer"
-    assert profile_viewer.PLUGIN_VERSION == "1.0.0"
+    assert profile_viewer.PLUGIN_VERSION == "0.0.1"
     assert set_note.PLUGIN_ID == "set_note"
     assert set_note.PLUGIN_TITLE == "Set Note"
-    assert set_note.PLUGIN_VERSION == "1.1.0"
+    assert set_note.PLUGIN_VERSION == "0.0.1"
     assert set_note.PLUGIN_AUTHOR == "Animesh Varma"
     assert set_note.PLUGIN_CONFIRM_RUN is True
     assert profile_viewer.PLUGIN_AUTHOR == "Animesh Varma"

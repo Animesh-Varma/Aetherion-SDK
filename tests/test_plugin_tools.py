@@ -13,8 +13,8 @@ def test_compile_plugins_writes_manifest_and_pyc(tmp_path):
     entries = {entry["id"]: entry for entry in manifest["plugins"]}
     assert "profile_viewer" in entries
     assert "set_note" in entries
-    assert entries["profile_viewer"]["version"] == "1.0.0"
-    assert entries["set_note"]["version"] == "1.1.0"
+    assert entries["profile_viewer"]["version"] == "0.0.1"
+    assert entries["set_note"]["version"] == "0.0.1"
     assert entries["set_note"]["author"] == "Animesh Varma"
     assert entries["set_note"]["confirm_run"] is True
     assert "euterpe" in entries

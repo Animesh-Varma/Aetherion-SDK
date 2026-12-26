@@ -24,7 +24,7 @@ from aetherion.ui import (
 PLUGIN_ID = "euterpe"
 PLUGIN_TITLE = "Euterpe"
 PLUGIN_DESCRIPTION = "Show your latest Last.fm track as an Instagram Note, with themes, normal colors and text + GIF idle fallbacks."
-PLUGIN_VERSION = "1.2.0"
+PLUGIN_VERSION = "0.0.1"
 PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Update note"
 PLUGIN_PERMISSIONS = {

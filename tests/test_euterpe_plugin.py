@@ -72,7 +72,7 @@ MUSIC = {
 def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_ID == "euterpe"
     assert euterpe.PLUGIN_TITLE == "Euterpe"
-    assert euterpe.PLUGIN_VERSION == "1.2.0"
+    assert euterpe.PLUGIN_VERSION == "0.0.1"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
         "actions": ["notes.read", "notes.create"],

@@ -164,7 +164,7 @@ The example plugins are:
   profile in the app, including private profiles visible to a mutual follower.
 - `examples/plugins/set_note.py` (**Set Note**) — share a note with text, native music search,
   location, GIF, themes or normal colors, audience and comments.
-- `examples/plugins/euterpe.py` (**Euterpe v1.2**) — share the latest Last.fm track as a Note
+- `examples/plugins/euterpe.py` (**Euterpe v0.0.1**) — share the latest Last.fm track as a Note
   using only a Last.fm username and the public community feed at `lfm.xiffy.nl` (no API key or
   secret). Supports themes, normal `user_led_customization` colors, optional matching music,
   text/GIF idle fallbacks (Text, GIF, Text + GIF, and theme combinations), `background_work`
@@ -266,7 +266,7 @@ apply. Unofficial/custom plugins never get a persisted "don't ask again" option 
 if their hash or scopes change. Hub-reviewed plugins may offer an opt-out for that plugin's
 unchanged updates only; new Hub installs and expanded scopes still prompt.
 
-A Hub manifest may also set `background_sync_seconds` (Euterpe 1.2 uses `7`) to let the host
+A Hub manifest may also set `background_sync_seconds` (Euterpe 0.0.1 uses `7`) to let the host
 auto-run a background-capable plugin at a fixed interval while it is enabled and consented.
 Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme/username changes; because GIF picker values are ephemeral, an automatic GIF idle run falls back to text.
 `profile_viewer` and `set_note` remain foreground-only.
@@ -319,7 +319,7 @@ plugins/<id>/manifest.json          # authoritative manifest (title, publisher, 
 bundles/<id>-<version>.py           # reviewed plugin bundle bound by SHA-256
 ```
 
-Initial Hub entries are **Profile Viewer 1.0.0**, **Set Note 1.1.0** and **Euterpe 1.2.0**.
+Initial Hub entries are **Profile Viewer 1.0.0**, **Set Note 1.1.0** and **Euterpe 0.0.1.0**.
 The registry and manifest hashes bind each bundle by SHA-256; this is an integrity check, not a
 signature. The Hub is not wired to the app yet: the app's Hub tab is offline/neutral, there is
 no live fetch/install flow, and signature/allowlist verification is not implemented. No plugin
