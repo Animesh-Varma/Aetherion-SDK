@@ -3,28 +3,31 @@ from typing import Any, List, Optional, Dict
 
 class UIField:
     """Base class for all UI Fields."""
-    def __init__(self, field_type: str, label: str, default: Any = None, description: str = ""):
+    def __init__(self, field_type: str, label: str, default: Any = None, description: str = "", persistent: bool = False):
         self.field_type = field_type
         self.label = label
         self.default = default
         self.description = description
+        self.persistent = bool(persistent)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "type": self.field_type,
             "label": self.label,
             "default": self.default,
-            "description": self.description
+            "description": self.description,
+            "persistent": self.persistent
         }
 
 class BoolField(UIField):
-    def __init__(self, label: str, default: bool = False, description: str = ""):
-        super().__init__("bool", label, default, description)
+    def __init__(self, label: str, default: bool = False, description: str = "", persistent: bool = False):
+        super().__init__("bool", label, default, description, persistent=persistent)
 
 class IntField(UIField):
     def __init__(self, label: str, default: int = 0, description: str = "",
-                 min_val: Optional[int] = None, max_val: Optional[int] = None):
-        super().__init__("integer", label, default, description)
+                 min_val: Optional[int] = None, max_val: Optional[int] = None,
+                 persistent: bool = False):
+        super().__init__("integer", label, default, description, persistent=persistent)
         self.min_val = min_val
         self.max_val = max_val
 
@@ -35,15 +38,16 @@ class IntField(UIField):
         return data
 
 class StringField(UIField):
-    def __init__(self, label: str, default: str = "", description: str = ""):
-        super().__init__("string", label, default, description)
+    def __init__(self, label: str, default: str = "", description: str = "", persistent: bool = False):
+        super().__init__("string", label, default, description, persistent=persistent)
 
 class DropdownField(UIField):
-    def __init__(self, label: str, options: List[str], default: str = "", description: str = ""):
+    def __init__(self, label: str, options: List[str], default: str = "", description: str = "",
+                 persistent: bool = False):
         # Fallback to the first option if no default is provided
         if not default and options:
             default = options[0]
-        super().__init__("dropdown", label, default, description)
+        super().__init__("dropdown", label, default, description, persistent=persistent)
         self.options = options
 
     def to_dict(self) -> Dict[str, Any]:
@@ -52,8 +56,9 @@ class DropdownField(UIField):
         return data
 
 class OAuthField(UIField):
-    def __init__(self, label: str, provider: str, icon: str, description: str = ""):
-        super().__init__("oauth", label, default=None, description=description)
+    def __init__(self, label: str, provider: str, icon: str, description: str = "",
+                 persistent: bool = False):
+        super().__init__("oauth", label, default=None, description=description, persistent=persistent)
         self.provider = provider
         self.icon = icon
 

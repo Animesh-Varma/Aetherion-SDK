@@ -63,6 +63,79 @@ Action envelope fields: `request_id`, `timestamp`, `action`, `action_type`,
 `data`, and `error_message`. Other surfaces include `sdk.register_ui(UIBuilder(...))`
 and the event dispatcher under `sdk.events`.
 
+## UI schema and persistent fields
+
+`UIBuilder(title, description, settings).to_schema()` returns
+`plugin_title`, `plugin_description`, and `settings`, where each setting is a
+field dict (`type`, `label`, `default` except OAuth, `description`,
+`persistent`, plus `options` for dropdowns and `min`/`max`/`provider`/`icon`
+where applicable).
+
+All field classes (`BoolField`, `IntField`, `StringField`, `DropdownField`,
+`OAuthField`) accept an optional `persistent: bool = False` keyword at the end
+of their constructors; existing positional calls keep working. A field with
+`persistent=True` asks the host to store the user's value and restore it on the
+next render instead of resetting to `default`. Non-persistent fields reset to
+their default. Scripts should not mark secrets or one-shot IDs as persistent.
+
+```python
+ui = UIBuilder(
+    title="Example",
+    description="Demo",
+    settings={
+        "mode": DropdownField("Mode", ["read", "create"], persistent=True),
+        "target": StringField("Target username"),
+    },
+)
+schema = ui.to_schema()
+assert schema["settings"]["mode"]["persistent"] is True
+assert schema["settings"]["target"]["persistent"] is False
+```
+
+## Scripts tab contract
+
+An app-hosted script is a standalone Python module (a single `.py` file) that
+the Android app loads inside its Python runtime and drives with the SDK. The
+host renders only what the script declares and executes only its `run`
+function with the values collected from the rendered fields. Reference
+implementation: `examples/scripts/notes_test.py`.
+
+A script module must expose two top-level callables:
+
+- `build_ui() -> UIBuilder` (or a schema dict with the same keys): called with
+  no arguments to render the form. Each key in `settings` is an option name.
+  `persistent=True` on a field means the app keeps the last value across runs;
+  non-persistent fields start from their `default`.
+- `run(sdk, options, log=None) -> dict`: called with an `AetherionSDK`
+  instance, the current option values, and an optional log callback. `options`
+  is a dict keyed by the setting keys returned from `build_ui()`; dropdown
+  values arrive as strings, booleans as booleans, and numeric text fields as
+  strings unless declared as `IntField`. Missing keys should fall back to the
+  field defaults. `sdk` is constructed by the app with a host transport that
+  dispatches SDK actions (for example `notes.*` actions to the host's Notes
+  handler); scripts must not create transports, open sockets, or hardcode
+  account IDs or credentials. Return a small JSON-serializable dict for the
+  UI, including `ok` (bool) and `error` (string) when `ok` is false.
+
+Logging: the optional `log` argument is a `Callable[[str], None]` that appends
+to the Scripts tab log panel. The helper `aetherion.scripts.ScriptLogger(sdk,
+log)` is callable and forwards each message to both the callback and
+`sdk.misc.log_info`, so the message reaches the in-app log view and the host
+log stream. Scripts should log short status lines and errors, not secrets.
+
+Errors: validate inputs (dropdown values, numeric conversions, required
+combinations) and, on expected validation or SDK errors, log the message and
+return `{"ok": False, "mode": ..., "error": "..."}` instead of crashing. If a
+host response has a non-`SUCCESS` status, report it as `ok: False` with the
+host error. Unexpected exceptions may propagate to the app host, which logs
+and displays them.
+
+Example `examples/scripts/notes_test.py` covers all Notes parameters: `mode`
+(`read_inbox_tray`, `read_profile`, `create`, `delete`), read targets/scope,
+create text/visibility/color (default, custom hex fields, activation types,
+named styles), music, GIF, location, comments, and delete `note_id`. It is a
+synthetic fixture with no real account data.
+
 ## Notes API
 
 Actions: `notes.create` (WRITE), `notes.parse` (READ), `notes.delete` (WRITE).
@@ -88,7 +161,8 @@ Structured fields (dicts or objects/dataclasses with the same field names):
 
 - `color` customization: `text_color_hex`, `secondary_text_color_hex`,
   `font_style`, `activation_type`, `customization_id`, `custom_emoji`,
-  `background_color_hex` (extra theme keys are preserved). `color` also accepts
+  `background_color_hex` (extra keys are forwarded to the host, which maps the
+  supported fields). `color` also accepts
   `"default"`, a numeric `note_style`, a numeric string, or a named style
   (`"text"`, `"music"`, `"location"`, `"gif"`).
 - `music`: `start_time`, `audio_cluster_id`, `selected_lyrics`, `duration`,

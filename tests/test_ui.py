@@ -1,6 +1,6 @@
 import pytest
 from aetherion.ui.builder import UIBuilder
-from aetherion.ui.fields import BoolField, IntField, DropdownField, OAuthField
+from aetherion.ui.fields import BoolField, IntField, StringField, DropdownField, OAuthField
 from aetherion import AetherionSDK as ATSDK
 
 
@@ -58,3 +58,54 @@ def test_register_ui(capsys):
     assert "[Aetherion Mock UI]" in captured
     assert "Test UI" in captured
     assert "enable [BOOL]" in captured
+
+
+def test_field_persistent_defaults_false_and_positional_compatibility():
+    fields = [
+        BoolField("Enable", True, "desc"),
+        IntField("Delay", 1000, "desc", 0, 5000),
+        StringField("Text", "abc", "desc"),
+        DropdownField("Theme", ["Dark", "Light"], "Light", "desc"),
+        OAuthField("Login", "provider", "ic_icon", "desc"),
+    ]
+    for field in fields:
+        data = field.to_dict()
+        assert data["persistent"] is False
+        assert field.persistent is False
+
+    # Positional arguments keep their original meaning.
+    assert fields[0].default is True
+    assert fields[1].min_val == 0 and fields[1].max_val == 5000
+    assert fields[2].default == "abc"
+    assert fields[3].options == ["Dark", "Light"] and fields[3].default == "Light"
+    assert fields[4].provider == "provider" and fields[4].icon == "ic_icon"
+
+
+def test_field_persistent_true_roundtrip_in_schema():
+    ui = UIBuilder(
+        title="Persistent UI",
+        description="Persists some fields.",
+        settings={
+            "enable": BoolField("Enable", True, persistent=True),
+            "delay": IntField("Delay", 1000, persistent=True, min_val=10, max_val=5000),
+            "label": StringField("Label", "value", persistent=True),
+            "theme": DropdownField("Theme", ["Dark", "Light"], persistent=True),
+            "auth": OAuthField("Login", "provider", "ic_icon", persistent=True),
+            "ephemeral": StringField("Ephemeral", "tmp"),
+        },
+    )
+
+    schema = ui.to_schema()
+    assert schema["plugin_title"] == "Persistent UI"
+    assert schema["plugin_description"] == "Persists some fields."
+    assert list(schema["settings"].keys()) == [
+        "enable", "delay", "label", "theme", "auth", "ephemeral"
+    ]
+    for key in ("enable", "delay", "label", "theme", "auth"):
+        assert schema["settings"][key]["persistent"] is True
+    assert schema["settings"]["ephemeral"]["persistent"] is False
+    assert schema["settings"]["delay"]["min"] == 10
+    assert schema["settings"]["delay"]["max"] == 5000
+    assert schema["settings"]["theme"]["options"] == ["Dark", "Light"]
+    assert schema["settings"]["auth"]["icon"] == "ic_icon"
+    assert "default" not in schema["settings"]["auth"]
