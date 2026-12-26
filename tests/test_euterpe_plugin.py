@@ -1,7 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from aetherion import AetherionSDK as ATSDK
 from aetherion.core.transport import BaseTransport
@@ -39,17 +39,22 @@ def actions(transport, name):
     return [request for request in transport.requests if request["action"] == name]
 
 
-def playing_payload(now_playing=True):
-    return {
-        "recenttracks": {
-            "track": {
-                "name": "Synthetic Track",
-                "artist": {"#text": "Synthetic Artist"},
-                "album": {"#text": "Synthetic Album"},
-                "@attr": {"nowplaying": "true" if now_playing else "false"},
-            }
-        }
-    }
+def feed_xml(track=True, artist="Synthetic Artist", title="Synthetic Track"):
+    if not track:
+        return """<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>"""
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:lfm="https://www.last.fm/api">
+  <channel>
+    <title>synthetic_user - recent tracks</title>
+    <item>
+      <title>{artist} - {title}</title>
+      <link>https://www.last.fm/music/Synthetic+Artist/_/Synthetic+Track</link>
+      <lfm:artist>{artist}</lfm:artist>
+      <lfm:track>{title}</lfm:track>
+      <lfm:album>Synthetic Album</lfm:album>
+    </item>
+  </channel>
+</rss>"""
 
 
 MUSIC = {
@@ -67,34 +72,37 @@ MUSIC = {
 def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_ID == "euterpe"
     assert euterpe.PLUGIN_TITLE == "Euterpe"
-    assert euterpe.PLUGIN_VERSION == "1.0.0"
+    assert euterpe.PLUGIN_VERSION == "1.1.0"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
         "actions": ["notes.read", "notes.create"],
-        "network_domains": ["ws.audioscrobbler.com"],
+        "network_domains": ["lfm.xiffy.nl"],
         "storage": True,
-        "secrets": ["api_key"],
-        "background_work": False,
+        "secrets": [],
+        "background_work": True,
     }
     assert euterpe.PLUGIN_CONFIRM_RUN is True
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "api_key", "username", "playing_text", "attach_music", "style",
+        "username", "playing_text", "attach_music", "style",
         "idle_mode", "idle_text", "idle_gif", "visibility", "comments_enabled",
     }
-    assert settings["api_key"]["persistent"] is True
+    assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
+    assert "lfm.xiffy.nl" in settings["username"]["description"]
     assert settings["idle_mode"]["options"] == ["Text", "GIF", "Text + theme", "GIF + theme"]
+    assert "no tracks" in settings["idle_mode"]["description"]
     assert settings["idle_gif"]["type"] == "gif_picker"
+    assert "GIF and GIF + theme idle modes" in settings["idle_gif"]["description"]
     assert settings["style"]["type"] == "style_picker"
     json.dumps(schema)
 
 
-def test_euterpe_playing_with_music_attachment():
+def test_euterpe_track_with_music_attachment():
     def handler(request):
-        if request["action"] == "net.get_json":
-            return {"json": playing_payload(True)}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
         if request["action"] == "notes.find_music":
             return {"music": MUSIC}, "SUCCESS", None
         return {}, "SUCCESS", None
@@ -105,9 +113,8 @@ def test_euterpe_playing_with_music_attachment():
     result = euterpe.run(
         sdk,
         {
-            "api_key": "dummy-api-key",
             "username": "synthetic_user",
-            "playing_text": "Now playing {title} by {artist} ({album})",
+            "playing_text": "Latest {title} by {artist} ({album})",
             "attach_music": True,
             "style": "mint",
             "idle_mode": "Text",
@@ -119,40 +126,37 @@ def test_euterpe_playing_with_music_attachment():
     )
     assert result["ok"] is True
     assert result["playing"] is True
-    net_request = actions(transport, "net.get_json")[0]
+    net_request = actions(transport, "net.get_text")[0]
     assert net_request["action_type"] == "READ"
-    url = net_request["payload"]["url"]
-    parsed = urlparse(url)
+    parsed = urlparse(net_request["payload"]["url"])
     assert parsed.scheme == "https"
-    assert parsed.netloc == "ws.audioscrobbler.com"
-    assert parsed.path == "/2.0/"
-    query = parse_qs(parsed.query)
-    assert query["method"] == ["user.getrecenttracks"]
-    assert query["user"] == ["synthetic_user"]
-    assert query["api_key"] == ["dummy-api-key"]
-    assert query["format"] == ["json"]
-    assert query["limit"] == ["1"]
+    assert parsed.netloc == "lfm.xiffy.nl"
+    assert parsed.path == "/synthetic_user"
 
     find_request = actions(transport, "notes.find_music")[0]
     assert find_request["action_type"] == "READ"
-    assert find_request["payload"] == {"query": "Synthetic Track Synthetic Artist"}
+    assert find_request["payload"] == {
+        "title": "Synthetic Track",
+        "artist": "Synthetic Artist",
+        "album": "Synthetic Album",
+    }
 
     create = actions(transport, "notes.create")[0]
     assert create["action_type"] == "WRITE"
     payload = create["payload"]
-    assert payload["text"] == "Now playing Synthetic Track by Synthetic Artist (Synthetic Album)"
+    assert payload["text"] == "Latest Synthetic Track by Synthetic Artist (Synthetic Album)"
     assert payload["color"] == 1
     assert payload["music"]["audio_asset_id"] == "dummy-asset"
     assert "title" not in payload["music"]
     assert payload["visibility"] == "FRIENDS"
     assert payload["comments_enabled"] is True
-    assert all("dummy-api-key" not in line for line in logs)
+    assert all("synthetic_user" not in line for line in logs)
 
 
-def test_euterpe_playing_falls_back_to_text_and_style_without_music():
+def test_euterpe_track_falls_back_to_text_and_style_without_music():
     def handler(request):
-        if request["action"] == "net.get_json":
-            return {"json": playing_payload(True)}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
         if request["action"] == "notes.find_music":
             return {}, "FAILED", "No matching song"
         return {}, "SUCCESS", None
@@ -161,7 +165,6 @@ def test_euterpe_playing_falls_back_to_text_and_style_without_music():
     result = euterpe.run(
         sdk,
         {
-            "api_key": "dummy-api-key",
             "username": "synthetic_user",
             "playing_text": "{title} — {artist}",
             "attach_music": True,
@@ -180,16 +183,14 @@ def test_euterpe_playing_falls_back_to_text_and_style_without_music():
 
 def test_euterpe_idle_text_gif_and_theme_modes():
     def handler(request):
-        if request["action"] == "net.get_json":
-            return {"json": playing_payload(False)}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(track=False)}, "SUCCESS", None
         return {}, "SUCCESS", None
 
-    # Text + theme
     sdk = ATSDK(transport=ScriptedTransport(handler))
     result = euterpe.run(
         sdk,
         {
-            "api_key": "dummy-api-key",
             "username": "synthetic_user",
             "idle_mode": "Text + theme",
             "idle_text": "Away from music",
@@ -203,12 +204,10 @@ def test_euterpe_idle_text_gif_and_theme_modes():
     assert payload["text"] == "Away from music"
     assert payload["color"]["background_color_hex"] == "#ffd3ee"
 
-    # GIF + theme
     sdk = ATSDK(transport=ScriptedTransport(handler))
     result = euterpe.run(
         sdk,
         {
-            "api_key": "dummy-api-key",
             "username": "synthetic_user",
             "idle_mode": "GIF + theme",
             "idle_text": "Idle caption",
@@ -227,19 +226,35 @@ def test_euterpe_idle_text_gif_and_theme_modes():
 
 def test_euterpe_validation_and_errors():
     sdk = ATSDK(transport=ScriptedTransport(lambda r: ({}, "SUCCESS", None)))
-    missing = euterpe.run(sdk, {"username": "synthetic_user"})
+    missing = euterpe.run(sdk, {})
     assert missing["ok"] is False
-    assert "api key" in missing["error"].lower()
-    assert actions(sdk.transport, "net.get_json") == []
+    assert "username" in missing["error"].lower()
+    assert actions(sdk.transport, "net.get_text") == []
+
+    invalid_name = euterpe.run(sdk, {"username": "bad user!"})
+    assert invalid_name["ok"] is False
+    assert "valid last.fm username" in invalid_name["error"].lower()
+    assert actions(sdk.transport, "net.get_text") == []
 
     def error_handler(request):
-        return {"json": {"error": 6, "message": "User not found"}}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {}, "FAILED", "External request failed."
+        return {}, "SUCCESS", None
 
     err_sdk = ATSDK(transport=ScriptedTransport(error_handler))
-    invalid = euterpe.run(
+    failed = euterpe.run(
         err_sdk,
-        {"api_key": "dummy-api-key", "username": "synthetic_user", "idle_mode": "Text", "idle_text": "x"},
+        {"username": "synthetic_user", "idle_mode": "Text", "idle_text": "x"},
     )
-    assert invalid["ok"] is False
-    assert "last.fm" in invalid["error"].lower()
+    assert failed["ok"] is False
+    assert "last.fm" in failed["error"].lower() or "external" in failed["error"].lower()
     assert actions(err_sdk.transport, "notes.create") == []
+
+    def malformed_handler(request):
+        return {"text": "not xml"}, "SUCCESS", None
+
+    bad_sdk = ATSDK(transport=ScriptedTransport(malformed_handler))
+    malformed = euterpe.run(bad_sdk, {"username": "synthetic_user"})
+    assert malformed["ok"] is False
+    assert "not readable" in malformed["error"].lower()
+    assert actions(bad_sdk.transport, "notes.create") == []

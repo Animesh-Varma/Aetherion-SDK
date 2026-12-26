@@ -132,8 +132,9 @@ explicit consent and while the plugin is enabled. The bundled plugins are
 `examples/plugins/profile_viewer.py` (look up a username and open the profile
 in the app), `examples/plugins/set_note.py` (share a note with text, music
 search, location search, GIF search, color/style, audience and comments) and
-`examples/plugins/euterpe.py` (the **Euterpe** plugin for Last.fm now-playing
-notes with idle text/GIF/theme fallbacks).
+`examples/plugins/euterpe.py` (the **Euterpe** plugin for Last.fm latest-track
+notes with idle text/GIF/theme fallbacks, username-only via the public
+`lfm.xiffy.nl` RSS feed because official Last.fm API keys now require Pro).
 `examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
 parameter surface.
 
@@ -162,8 +163,8 @@ verification.** Instead:
 Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` as a **top-level
 static literal** dict (`actions`, `network_domains`, `storage`, `secrets`,
 `background_work`). `background_work` defaults to `false`: without it, the host
-blocks plugin runs/actions whenever Aetherion is not in the foreground (Euterpe
-is foreground-only and does not update Notes in the background).
+blocks plugin runs/actions whenever Aetherion is not in the foreground. Euterpe
+requests `background_work: true`; profile_viewer and set_note stay foreground-only.
 Dynamic expressions are rejected for local custom plugins. The host shows those
 scopes in an enable/install consent sheet and enforces the consented snapshot
 for actions and network hosts; for Hub plugins the authoritative manifest's
@@ -172,8 +173,8 @@ option and re-prompt if their hash or scopes change. Hub-reviewed plugins may
 offer an opt-out for that plugin's unchanged updates only; new Hub installs and
 expanded scopes still prompt. Bundled `profile_viewer` uses `profile.read`,
 `set_note` uses `notes.create` and settings storage, and Euterpe uses
-`notes.read`, `notes.create`, `ws.audioscrobbler.com`, settings storage and the
-`api_key` secret. In-process Python plugins are **not sandboxed** and run with
+`notes.read`, `notes.create`, `lfm.xiffy.nl`, settings storage and
+`background_work`, with no API key or secret field. In-process Python plugins are **not sandboxed** and run with
 the app process's access; review custom plugin files before importing. Disabling
 or deleting a plugin revokes its consent and removes its stored secrets.
 
@@ -262,11 +263,15 @@ profile data for the app to display.
 
 - `sdk.net.get_json(url)` (READ) performs an allowlisted HTTPS JSON GET through
   the host's external network policy. The host does not log URLs, query
-  strings, API keys or response bodies. The Euterpe plugin uses
-  `ws.audioscrobbler.com` and declares permissions via `PLUGIN_PERMISSIONS`.
-- `sdk.notes.find_music(query)` (READ) searches Instagram music for a matching
-  song and returns a music payload that can be passed to
-  `sdk.notes.create(music=...)`.
+  strings, credentials or response bodies.
+- `sdk.net.get_text(url)` (READ) performs a similarly allowlisted, capped HTTPS
+  plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the community
+  Last.fm RSS feed) and declares that scope via `PLUGIN_PERMISSIONS`.
+- `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query
+  behavior. Passing `title`, `artist` and optionally `album` lets the host try
+  a few normalized query variants and rank candidates by title/artist
+  similarity, rejecting covers by other artists; the result includes
+  `music` (payload for `sdk.notes.create(music=...)`) and `match_score`.
 
 ## Notes API
 

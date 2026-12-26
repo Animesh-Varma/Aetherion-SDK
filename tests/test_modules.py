@@ -87,3 +87,40 @@ def test_net_module_get_json_action():
     assert transport.requests[0]["action_type"] == "READ"
     assert transport.requests[1]["action"] == "notes.find_music"
     assert transport.requests[1]["payload"] == {"query": "synthetic query"}
+
+
+def test_net_module_get_text_and_structured_find_music_payloads():
+    from aetherion import AetherionSDK as ATSDK
+    from aetherion.core.transport import BaseTransport
+
+    class RecordingTransport(BaseTransport):
+        def __init__(self):
+            self.requests = []
+
+        def send(self, request):
+            self.requests.append(request)
+            return {
+                "request_id": request.get("request_id"),
+                "status": "SUCCESS",
+                "data": {"text": "<rss/>"},
+                "error_message": None,
+            }
+
+    transport = RecordingTransport()
+    sdk = ATSDK(transport=transport)
+    sdk.net.get_text("https://lfm.xiffy.nl/synthetic_user")
+    sdk.notes.find_music(
+        title="Obscure B-Side",
+        artist="Original Artist",
+        album="Synthetic Album",
+    )
+    assert transport.requests[0]["action"] == "net.get_text"
+    assert transport.requests[0]["action_type"] == "READ"
+    assert transport.requests[0]["payload"] == {"url": "https://lfm.xiffy.nl/synthetic_user"}
+    assert transport.requests[1]["action"] == "notes.find_music"
+    assert transport.requests[1]["action_type"] == "READ"
+    assert transport.requests[1]["payload"] == {
+        "title": "Obscure B-Side",
+        "artist": "Original Artist",
+        "album": "Synthetic Album",
+    }
