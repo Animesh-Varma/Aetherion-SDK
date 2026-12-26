@@ -1,10 +1,14 @@
 # Aetherion SDK
 
-Python SDK for the Aetherion Android Instagram Automation Framework. Modules build
-JSON action requests and select an `action_type` (`READ` or `WRITE`); a transport
-delivers the request to the Android host, which is authoritative for validation,
-permissions, approval, and execution. The SDK has no runtime dependencies and
-supports Python 3.8+.
+Python SDK for **Aetherion**, an early local-first Android Instagram protocol, Notes and
+plugin proof of concept. It is not production-ready, not undetectable, and not a general
+automation platform; use it on a test account and device you control.
+
+SDK modules build JSON action requests and select an `action_type` (`READ` or `WRITE`); a
+transport delivers the request to the Android host, which is authoritative for validation,
+permissions, approval and execution. Plugins run in-process in the app's Python runtime and
+are **not sandboxed**; true isolation is not implemented. The SDK has no runtime dependencies
+and supports Python 3.8+.
 
 ## Install
 
@@ -115,11 +119,16 @@ assert schema["settings"]["target"]["persistent"] is False
 
 ## Plugin contract
 
-An Aetherion plugin is a standalone Python module (a `.py` file, or a
-precompiled `.pyc` bundle produced by the SDK) inside the app's `plugins/`
-package. The Plugins manager hosts the plugin's own settings form declared by
-`build_ui()`, renders only what the plugin declares, and executes only `run()`
-with the collected fields. The bundled plugins are
+An Aetherion plugin is a standalone Python module inside the app's `plugins/`
+package. Bundled and Hub plugins can be `.py` files or precompiled `.pyc`
+bundles produced by the SDK; local **Add plugin** import accepts only `.py`
+sources (compiled `.pyc` bundles require an authoritative Hub manifest). The
+Plugins manager hosts the plugin's own settings form declared by `build_ui()`,
+renders only what the plugin declares, and executes only `run()` with the
+collected fields. Discovery and import inspection never execute plugin code:
+they list file/module names and statically read the literal
+`PLUGIN_PERMISSIONS` with Python `ast`. Plugin code is imported only after
+explicit consent and while the plugin is enabled. The bundled plugins are
 `examples/plugins/profile_viewer.py` (look up a username and open the profile
 in the app), `examples/plugins/set_note.py` (share a note with text, music
 search, location search, GIF search, color/style, audience and comments) and
@@ -139,26 +148,31 @@ verification.** Instead:
   (`app/src/main/assets/plugins_manifest.json` in Aetherion-app) and display a
   quiet **Built-in** badge with the manifest publisher.
 - **Hub plugins** are described by the authoritative manifest fetched from the
-  Aetherion Hub registry for the plugin bundle. The host verifies the bundle
-  hash against that manifest; a plugin's own constants cannot claim another
-  author or verified status. When the Hub is online, Hub-reviewed plugins show
-  **Hub reviewed** with an accessibility label stating what that means (an
-  authoritative listing, not a security guarantee). The Hub is not online in
-  this build, so no plugin currently gets that label.
+  Aetherion Hub registry for the plugin bundle. The host manifest checks require
+  `source: "hub"`, `hub_reviewed: true`, matching module, matching bundle
+  SHA-256 and a unique ID not colliding with built-ins; a plugin's own constants
+  cannot claim another author or verified status. **Signature/allowlist
+  verification is not implemented yet** and the Hub is offline/empty in this
+  build, so no plugin currently gets the **Hub reviewed** label. The label would
+  mean "listed in the authoritative Hub manifest", not a security guarantee.
 - **Unofficial/custom plugins** imported from a local file show
   **Unofficial — at your own risk**, no publisher/version from Python constants,
   and the bundle's SHA-256 file hash.
 
-Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` (a dict with
-`actions`, `network_domains`, `storage` and `secrets` lists/bool). The host
-shows those scopes in an install/enable consent sheet and enforces the granted
-actions and network hosts; for Hub plugins the authoritative manifest's scopes
-apply. Bundled `profile_viewer` uses `profile.read`, `set_note` uses
-`notes.create`, and Euterpe uses `notes.read`, `notes.create`,
-`ws.audioscrobbler.com`, settings storage and the `api_key` secret. In-process
-Python plugins are **not sandboxed** and run with the app process's access;
-review custom plugin files before importing. Disabling or deleting a plugin
-revokes its consent and removes its stored secrets.
+Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` as a **top-level
+static literal** dict (`actions`, `network_domains`, `storage`, `secrets`).
+Dynamic expressions are rejected for local custom plugins. The host shows those
+scopes in an enable/install consent sheet and enforces the consented snapshot
+for actions and network hosts; for Hub plugins the authoritative manifest's
+scopes apply. Unofficial/custom plugins never get a persisted "don't ask again"
+option and re-prompt if their hash or scopes change. Hub-reviewed plugins may
+offer an opt-out for that plugin's unchanged updates only; new Hub installs and
+expanded scopes still prompt. Bundled `profile_viewer` uses `profile.read`,
+`set_note` uses `notes.create` and settings storage, and Euterpe uses
+`notes.read`, `notes.create`, `ws.audioscrobbler.com`, settings storage and the
+`api_key` secret. In-process Python plugins are **not sandboxed** and run with
+the app process's access; review custom plugin files before importing. Disabling
+or deleting a plugin revokes its consent and removes its stored secrets.
 
 A plugin module must expose two top-level callables (metadata constants are
 optional and only used for local dev/compile tooling):
@@ -170,7 +184,7 @@ PLUGIN_DESCRIPTION = "What this plugin does."
 PLUGIN_VERSION = "1.0.0"
 PLUGIN_AUTHOR = "Author Name"
 PLUGIN_ACTION_LABEL = "Run"          # optional local dev label
-PLUGIN_PERMISSIONS = {              # scopes for consent/enforcement
+PLUGIN_PERMISSIONS = {              # required top-level static literal for custom plugins
     "actions": ["notes.create"],
     "network_domains": [],
     "storage": True,
@@ -333,7 +347,7 @@ Supplying `note_id` targets that note id. Deleting an absent note is reported as
 - Transport interface and mock implementation: `src/aetherion/core/transport.py`
 - Notes module and payload normalization: `src/aetherion/modules/notes.py`
 - Contract tests: `tests/test_notes.py`
-- Android host implementation: <https://github.com/Animesh-varma/Aetherion-app>
+- Android host implementation: <https://github.com/Animesh-Varma/Aetherion-app>
 
 ## Modules
 
