@@ -14,6 +14,7 @@ PLUGIN_ID = "notes_test"
 PLUGIN_TITLE = "Notes Test"
 PLUGIN_DESCRIPTION = "Developer fixture covering all Notes options."
 PLUGIN_VERSION = "0.1.0"
+PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Run notes test"
 from aetherion.ui import (
     BoolField,

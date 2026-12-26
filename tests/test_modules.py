@@ -67,3 +67,23 @@ def test_event_dispatcher():
     assert "dm_received" in sdk.events._listeners
     assert len(sdk.events._listeners["dm_received"]) == 1
     assert "story_mention" in sdk.events._listeners
+
+def test_net_module_get_json_action():
+    from aetherion import AetherionSDK as ATSDK
+    from aetherion.core.transport import BaseTransport
+
+    class RecordingTransport(BaseTransport):
+        def __init__(self):
+            self.requests = []
+        def send(self, request):
+            self.requests.append(request)
+            return {"request_id": request.get("request_id"), "status": "SUCCESS", "data": {"json": {}}, "error_message": None}
+
+    transport = RecordingTransport()
+    sdk = ATSDK(transport=transport)
+    sdk.net.get_json("https://ws.audioscrobbler.com/2.0/?method=ping")
+    sdk.notes.find_music("synthetic query")
+    assert transport.requests[0]["action"] == "net.get_json"
+    assert transport.requests[0]["action_type"] == "READ"
+    assert transport.requests[1]["action"] == "notes.find_music"
+    assert transport.requests[1]["payload"] == {"query": "synthetic query"}

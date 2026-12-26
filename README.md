@@ -121,11 +121,13 @@ package. The Plugins manager lists installed plugins from their Python
 metadata, shows their version, can disable/enable them, and opens the
 host-rendered settings form declared by `build_ui()`. The host renders only
 what the plugin declares and executes only `run()` with the collected fields.
-The first plugins are `examples/plugins/profile_viewer.py` (look up a username
-and open the profile in the app) and `examples/plugins/set_note.py` (share a
-note with text, music search, location search, GIF search, color/style,
-audience and comments). `examples/plugins/notes_test.py` is a developer
-fixture covering the raw Notes parameter surface.
+The bundled plugins are `examples/plugins/profile_viewer.py` (look up a
+username and open the profile in the app), `examples/plugins/set_note.py`
+(share a note with text, music search, location search, GIF search,
+color/style, audience and comments) and `examples/plugins/lastfm.py` (Last.fm
+now-playing notes with idle text/GIF/theme fallbacks).
+`examples/plugins/notes_test.py` is a developer fixture covering the raw Notes
+parameter surface.
 
 A plugin module must declare version and display metadata in Python and expose
 two top-level callables:
@@ -135,6 +137,7 @@ PLUGIN_ID = "my_plugin"
 PLUGIN_TITLE = "My Plugin"
 PLUGIN_DESCRIPTION = "What this plugin does."
 PLUGIN_VERSION = "1.0.0"
+PLUGIN_AUTHOR = "Author Name"
 PLUGIN_ACTION_LABEL = "Run"          # optional UI label
 PLUGIN_CONFIRM_RUN = False           # optional pre-run confirmation dialog
 PLUGIN_CONFIRM_TITLE = ""            # optional dialog title
@@ -197,6 +200,16 @@ modules; the hub repository (not online yet) will serve the same bundle format.
 `profile.get(username)` (READ) returns the host profile-view payload for the
 profile viewer. `examples/plugins/profile_viewer.py` uses it and returns the
 profile data for the app to display.
+
+## External APIs and music lookup
+
+- `sdk.net.get_json(url)` (READ) performs an allowlisted HTTPS JSON GET through
+  the host's external network policy. The host does not log URLs, query
+  strings, API keys or response bodies. The Last.fm plugin uses
+  `ws.audioscrobbler.com`.
+- `sdk.notes.find_music(query)` (READ) searches Instagram music for a matching
+  song and returns a music payload that can be passed to
+  `sdk.notes.create(music=...)`.
 
 ## Notes API
 

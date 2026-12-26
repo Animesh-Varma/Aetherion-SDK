@@ -14,6 +14,7 @@ PLUGIN_ID = "profile_viewer"
 PLUGIN_TITLE = "Profile Viewer"
 PLUGIN_DESCRIPTION = "Open any Instagram profile inside Aetherion."
 PLUGIN_VERSION = "1.0.0"
+PLUGIN_AUTHOR = "Animesh Varma"
 PLUGIN_ACTION_LABEL = "Open profile"
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._]{1,30}$")

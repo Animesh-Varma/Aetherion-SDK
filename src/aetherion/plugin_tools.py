@@ -27,6 +27,7 @@ METADATA_FIELDS = (
     "PLUGIN_TITLE",
     "PLUGIN_DESCRIPTION",
     "PLUGIN_VERSION",
+    "PLUGIN_AUTHOR",
 )
 OPTIONAL_METADATA_FIELDS = (
     "PLUGIN_ACTION_LABEL",
@@ -57,6 +58,7 @@ def metadata_from_module(module: Any, fallback_name: str = "") -> Dict[str, Any]
         "title": str(getattr(module, "PLUGIN_TITLE")),
         "description": str(getattr(module, "PLUGIN_DESCRIPTION")),
         "version": str(getattr(module, "PLUGIN_VERSION")),
+        "author": str(getattr(module, "PLUGIN_AUTHOR")),
     }
     for name, key in (
         ("PLUGIN_ACTION_LABEL", "action_label"),

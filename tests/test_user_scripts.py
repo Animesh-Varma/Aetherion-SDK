@@ -87,7 +87,9 @@ def test_plugin_metadata_is_declared_in_python():
     assert set_note.PLUGIN_ID == "set_note"
     assert set_note.PLUGIN_TITLE == "Set Note"
     assert set_note.PLUGIN_VERSION == "1.0.0"
+    assert set_note.PLUGIN_AUTHOR == "Animesh Varma"
     assert set_note.PLUGIN_CONFIRM_RUN is True
+    assert profile_viewer.PLUGIN_AUTHOR == "Animesh Varma"
 
 
 def test_profile_viewer_schema_declares_username_only():
