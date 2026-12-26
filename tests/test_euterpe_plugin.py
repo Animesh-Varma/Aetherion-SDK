@@ -74,6 +74,7 @@ def test_euterpe_metadata_and_schema():
         "network_domains": ["ws.audioscrobbler.com"],
         "storage": True,
         "secrets": ["api_key"],
+        "background_work": False,
     }
     assert euterpe.PLUGIN_CONFIRM_RUN is True
     schema = euterpe.build_ui().to_schema()

@@ -95,12 +95,14 @@ def test_plugin_metadata_is_declared_in_python():
         "network_domains": [],
         "storage": False,
         "secrets": [],
+        "background_work": False,
     }
     assert set_note.PLUGIN_PERMISSIONS == {
         "actions": ["notes.create"],
         "network_domains": [],
         "storage": True,
         "secrets": [],
+        "background_work": False,
     }
 
 

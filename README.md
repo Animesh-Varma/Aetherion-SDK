@@ -160,7 +160,10 @@ verification.** Instead:
   and the bundle's SHA-256 file hash.
 
 Plugins declare the scopes they need with `PLUGIN_PERMISSIONS` as a **top-level
-static literal** dict (`actions`, `network_domains`, `storage`, `secrets`).
+static literal** dict (`actions`, `network_domains`, `storage`, `secrets`,
+`background_work`). `background_work` defaults to `false`: without it, the host
+blocks plugin runs/actions whenever Aetherion is not in the foreground (Euterpe
+is foreground-only and does not update Notes in the background).
 Dynamic expressions are rejected for local custom plugins. The host shows those
 scopes in an enable/install consent sheet and enforces the consented snapshot
 for actions and network hosts; for Hub plugins the authoritative manifest's
@@ -189,6 +192,7 @@ PLUGIN_PERMISSIONS = {              # required top-level static literal for cust
     "network_domains": [],
     "storage": True,
     "secrets": [],
+    "background_work": False,       # explicit background-work permission; default false
 }
 PLUGIN_CONFIRM_RUN = False           # optional pre-run confirmation dialog
 PLUGIN_CONFIRM_TITLE = ""            # optional dialog title
