@@ -566,5 +566,14 @@ schema registration. See `src/aetherion/modules/` for each module's methods.
 
 Copyright (C) 2026 Animesh Varma.
 
-Licensed under the **Apache License, Version 2.0** (see `LICENSE` and `pyproject.toml`). You may
-use, modify and redistribute the SDK under the terms of that license.
+Licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)** (see `LICENSE`
+and `pyproject.toml`). You may use, study, modify and redistribute the SDK under the terms of
+GPL-3.0-or-later. If you distribute the SDK or a derivative (including a modified library or a
+bundled application), you must provide the corresponding source under GPL-3.0-or-later, keep
+copyright and license notices, and include the license text; the software comes with no
+warranty. See <https://www.gnu.org/licenses/gpl-3.0.html>.
+
+Contributions are accepted **inbound=outbound**: by submitting a contribution you license it
+under GPL-3.0-or-later, the same terms as the project. No copyright assignment or CLA is
+required; contributors retain copyright in their contributions, so any future relicensing would
+require contributor permission.

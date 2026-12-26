@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "aetherion-sdk"
 version = "0.0.1"
-license = "Apache-2.0"
+license = "GPL-3.0-or-later"
 authors = [
   { name="Animesh Varma", email="202616449+Animesh-Varma@users.noreply.github.com" },
 ]
@@ -14,7 +14,7 @@ readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: Apache Software License",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Operating System :: OS Independent",
 ]
 dependencies = []
