@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import time
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -39,9 +42,10 @@ def actions(transport, name):
     return [request for request in transport.requests if request["action"] == name]
 
 
-def feed_xml(track=True, artist="Synthetic Artist", title="Synthetic Track"):
+def feed_xml(track=True, artist="Synthetic Artist", title="Synthetic Track", pub_date=None):
     if not track:
         return """<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>"""
+    date_line = f"      <pubDate>{pub_date}</pubDate>\n" if pub_date else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:lfm="https://www.last.fm/api">
   <channel>
@@ -49,7 +53,7 @@ def feed_xml(track=True, artist="Synthetic Artist", title="Synthetic Track"):
     <item>
       <title>{artist} - {title}</title>
       <link>https://www.last.fm/music/Synthetic+Artist/_/Synthetic+Track</link>
-      <lfm:artist>{artist}</lfm:artist>
+{date_line}      <lfm:artist>{artist}</lfm:artist>
       <lfm:track>{title}</lfm:track>
       <lfm:album>Synthetic Album</lfm:album>
     </item>
@@ -85,9 +89,19 @@ def test_euterpe_metadata_and_schema():
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "username", "playing_text", "attach_music", "style",
+        "username", "playing_text", "poll_minutes", "attach_music", "style",
         "idle_mode", "idle_text", "idle_gif", "lastfm_fallback", "visibility", "comments_enabled",
     }
+    assert settings["poll_minutes"]["options"] == ["1 min", "5 min", "10 min", "15 min", "30 min", "60 min"]
+    assert settings["poll_minutes"]["default"] == "5 min"
+    assert "fallback" in settings["poll_minutes"]["description"].lower()
+    assert "zero network polling" in settings["poll_minutes"]["description"].lower()
+    assert "{title}" in settings["playing_text"]["description"]
+    assert "{artist}" in settings["playing_text"]["description"]
+    assert "{album}" in settings["playing_text"]["description"]
+    assert "{last_listened_hm}" in settings["idle_text"]["description"]
+    assert "{last_listened_mins}" in settings["idle_text"]["description"]
+    assert "never" in settings["idle_text"]["description"]
     assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
     assert "lfm.xiffy.nl" in settings["username"]["description"]
@@ -873,3 +887,156 @@ def test_euterpe_blank_username_errors_only_when_fallback_is_actually_used():
     assert "last.fm username" in result["error"].lower()
     assert actions(transport, "net.get_text") == []
     assert actions(transport, "notes.create") == []
+
+
+def test_last_listened_template_formatting_is_exact():
+    now = 1_700_000_000_000
+    minute = 60_000
+    assert euterpe._format_last_listened_hm(None, now) == "never"
+    assert euterpe._format_last_listened_mins(None, now) == "never"
+    assert euterpe._format_last_listened_hm(now - 45 * minute, now) == "45 mins"
+    assert euterpe._format_last_listened_mins(now - 45 * minute, now) == "45 mins"
+    assert euterpe._format_last_listened_hm(now - 1 * minute, now) == "1 min"
+    assert euterpe._format_last_listened_mins(now - 1 * minute, now) == "1 min"
+    assert euterpe._format_last_listened_hm(now - 60 * minute, now) == "1 hour 0 mins"
+    assert euterpe._format_last_listened_mins(now - 60 * minute, now) == "60 mins"
+    assert euterpe._format_last_listened_hm(now - 61 * minute, now) == "1 hour 1 min"
+    assert euterpe._format_last_listened_mins(now - 61 * minute, now) == "61 mins"
+    assert euterpe._format_last_listened_hm(now - 135 * minute, now) == "2 hours 15 mins"
+    assert euterpe._format_last_listened_mins(now - 135 * minute, now) == "135 mins"
+    assert euterpe._format_last_listened_hm(now + 5 * minute, now) == "0 mins"
+    assert euterpe._format_last_listened_mins(now + 5 * minute, now) == "0 mins"
+    assert euterpe._format_idle_text(
+        "Last listened {last_listened_hm} ago ({last_listened_mins}).",
+        now - 135 * minute,
+        now,
+    ) == "Last listened 2 hours 15 mins ago (135 mins)."
+    assert euterpe._format_idle_text(
+        "Last listened {last_listened_hm} / {last_listened_mins}",
+        None,
+        now,
+    ) == "Last listened never / never"
+
+
+def test_euterpe_idle_text_uses_persisted_last_listened_memory():
+    _reset_euterpe_state()
+    now_ms = int(time.time() * 1000)
+    stored = now_ms - 135 * 60_000 - 20_000
+    memory = {"last_listened_at_ms": stored}
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": True}, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": memory.get("last_listened_at_ms"), "found": True}, "SUCCESS", None
+        if action == "misc.memory_save":
+            memory["last_listened_at_ms"] = request["payload"]["value"]
+            return {"saved": True}, "SUCCESS", None
+        if action == "net.get_text":
+            raise AssertionError("confirmed stopped playback must not poll Last.fm")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "username": "",
+            "lastfm_fallback": False,
+            "idle_mode": "Text",
+            "idle_text": "Last listened {last_listened_hm} ago ({last_listened_mins}).",
+        },
+    )
+    assert result["ok"] is True and result["playing"] is False
+    text = actions(transport, "notes.create")[0]["payload"]["text"]
+    assert text == "Last listened 2 hours 15 mins ago (135 mins)."
+
+
+def test_euterpe_local_playback_uses_host_stop_timestamp_and_persists_memory():
+    _reset_euterpe_state()
+    memory = {}
+    state = {"playing": True, "last_played": None}
+    stop_ms = int(time.time() * 1000) - 45 * 60_000 - 20_000
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            if state["playing"]:
+                return {"playing": True, "media_access": True, "track": {"title": "Local Song", "artist": "Local Artist", "album": ""}}, "SUCCESS", None
+            return {"playing": False, "media_access": True, "last_played_at_ms": state["last_played"], "track": None}, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
+        if action == "misc.memory_save":
+            memory["last_listened_at_ms"] = request["payload"]["value"]
+            return {"saved": True}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    playing = euterpe.run(
+        sdk,
+        {
+            "username": "",
+            "lastfm_fallback": False,
+            "playing_text": "Now {title}",
+            "attach_music": False,
+            "idle_mode": "Text",
+            "idle_text": "Idle",
+        },
+    )
+    assert playing["ok"] is True and playing["playing"] is True
+    saved_playing = actions(transport, "misc.memory_save")[-1]["payload"]["value"]
+    assert abs(saved_playing - int(time.time() * 1000)) < 60_000
+
+    state["playing"] = False
+    state["last_played"] = stop_ms
+    idle = euterpe.run(
+        sdk,
+        {
+            "username": "",
+            "lastfm_fallback": False,
+            "attach_music": False,
+            "idle_mode": "Text",
+            "idle_text": "Last listened {last_listened_hm} ago ({last_listened_mins}).",
+        },
+    )
+    assert idle["ok"] is True and idle["playing"] is False
+    text = actions(transport, "notes.create")[-1]["payload"]["text"]
+    assert text == "Last listened 45 mins ago (45 mins).", text
+    assert memory["last_listened_at_ms"] == stop_ms
+
+
+def test_euterpe_lastfm_feed_pubdate_sets_last_listened_timestamp():
+    _reset_euterpe_state()
+    memory = {}
+    published = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=135)
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            return {"playing": False, "media_access": False, "track": None}, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
+        if action == "misc.memory_save":
+            memory["last_listened_at_ms"] = request["payload"]["value"]
+            return {"saved": True}, "SUCCESS", None
+        if action == "net.get_text":
+            return {"text": feed_xml(pub_date=format_datetime(published))}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "username": "synthetic_user",
+            "lastfm_fallback": True,
+            "playing_text": "Now {title}",
+            "attach_music": False,
+            "idle_mode": "Text",
+            "idle_text": "Idle",
+        },
+    )
+    assert result["ok"] is True and result["playing"] is True
+    expected_ms = int(published.timestamp() * 1000)
+    assert memory["last_listened_at_ms"] == expected_ms
+    assert actions(transport, "misc.memory_save")[-1]["payload"]["value"] == expected_ms

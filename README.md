@@ -210,7 +210,17 @@ The example plugins are:
   persisted idle GIF + theme + text), and `background_work`. Background auto-sync is experimental
   and requires separate explicit opt-in consent; auto-sync also suppresses duplicate writes
   (`_auto_sync`). The idle GIF is stored only as `gif_media_id`/`is_sticker`, while per-note
-  pickers in Set Note remain ephemeral.
+  pickers in Set Note remain ephemeral. `playing_text` supports `{title}`, `{artist}`, `{album}`;
+  `idle_text` supports these last-listened variables:
+
+| Variable | Examples | Meaning |
+|---|---|---|
+| `{last_listened_hm}` | `2 hours 15 mins`, `45 mins`, `1 hour 1 min`, `1 min` | Hours + minutes since last listened (singular-aware; under one hour shows minutes only). Unknown/no recorded timestamp → `never`. |
+| `{last_listened_mins}` | `135 mins`, `60 mins`, `1 min` | Total whole minutes since last listened. Unknown/no recorded timestamp → `never`. |
+
+  "Last listened" is persisted across plugin runs and app restarts via plugin-scoped `sdk.misc.memory_save`/`sdk.misc.memory_retrieve` (existing storage scope, capped, never logged). It updates when Euterpe observes a playing device track (observation time), uses the host's `media.now_playing` `last_played_at_ms` when local playback stops (actual stop time rather than track start), and uses the Last.fm feed `<pubDate>` when a recent track is found, else the current time. Unknown/no recorded timestamp renders `never`; text is recomputed on each run so auto-sync updates the Note when the rendered text changes.
+
+  `poll_minutes` (1 / 5 / 10 / 15 / 30 / 60 min dropdown, default **5 min**) controls only the Last.fm fallback network polling interval when live now-playing is unavailable and background auto-sync is opted in. The host reads the persisted setting as the fallback base interval, clamps it to 60–3600 seconds, and preserves adaptive exponential backoff (up to 12× base); the manifest's `background_sync_seconds: 300` stays the default base and consent-signature input. Local now-playing remains event-driven with **zero network polling**.
 - `examples/plugins/notes_test.py` — a developer fixture covering the raw Notes parameter
   surface.
 
