@@ -242,8 +242,9 @@ Discovery and import inspection are **static**: they list module names from file
 top-level literal `PLUGIN_PERMISSIONS` (and check for top-level `build_ui`/`run`) using Python
 AST, without importing or executing plugin code. Dynamic/non-literal `PLUGIN_PERMISSIONS` is
 rejected for custom plugins. A plugin is imported only after explicit consent and while it is
-enabled; its hash and scope snapshot are re-checked for custom plugins. Disabling or deleting a
-plugin revokes consent and clears its settings and secrets.
+enabled; its hash and scope snapshot are re-checked for custom plugins. Disabling a plugin
+revokes consent and clears its stored secrets while keeping saved non-secret settings; deleting
+a plugin also clears its saved settings and secrets.
 
 ### Scopes and host features
 
@@ -272,8 +273,8 @@ Euterpe's auto mode suppresses duplicate Note writes until the track/text/theme/
 
 **No sandbox:** in-process Python plugins run with the app process's access, not a sandbox.
 Review custom plugin files before importing, use only plugins you trust, and treat all plugins
-as code that can affect the app and signed-in account. Disabling or deleting a plugin clears
-its stored secrets.
+as code that can affect the app and signed-in account. Disabling a plugin clears its stored
+secrets while keeping saved settings; deleting also clears saved settings.
 
 ### Logging and errors
 
@@ -344,9 +345,10 @@ display. The host classifies this action as `profile.read`.
   plain-text/XML GET. Euterpe requests only `lfm.xiffy.nl` (the public community Last.fm RSS
   feed) and declares that scope via `PLUGIN_PERMISSIONS`.
 - `sdk.notes.find_music(query)` (READ) keeps the legacy first-result query behavior. Passing
-  `title`, `artist` and optionally `album` lets the host try a few normalized query variants and
-  rank candidates by title/artist similarity, rejecting covers by other artists; the result
-  includes `music` (a payload for `sdk.notes.create(music=...)`) and `match_score`.
+  `title` and `artist` lets the host try a few normalized query variants and rank candidates by
+  title/artist similarity, rejecting covers by other artists; `album` is forwarded for future
+  use but is not used in the current ranking. The result includes `music` (a payload for
+  `sdk.notes.create(music=...)`) and `match_score`.
 - `sdk.notes.create(color=...)` accepts `"default"`, a numeric style, a named style
   (`"text"`, `"music"`, `"location"`, `"gif"`) or a customization dict. Normal colors use
   `activation_type: "user_led_customization"` with text/background hexes; customization works
