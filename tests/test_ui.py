@@ -11,6 +11,7 @@ from aetherion.ui.fields import (
     LocationPickerField,
     GifPickerField,
     StylePickerField,
+    AppPickerField,
 )
 from aetherion import AetherionSDK as ATSDK
 
@@ -180,3 +181,20 @@ def test_string_field_multiline_flag_roundtrip():
     assert data["type"] == "string"
     schema = UIBuilder("Plugin", "Desc", {"note": multiline}).to_schema()
     assert schema["settings"]["note"]["multiline"] is True
+
+
+def test_app_picker_field_schema_defaults_to_empty_list():
+    field = AppPickerField(
+        "Music apps",
+        description="Choose allowed music apps.",
+        persistent=True,
+    )
+    data = field.to_dict()
+    assert data["type"] == "app_picker"
+    assert data["label"] == "Music apps"
+    assert data["description"] == "Choose allowed music apps."
+    assert data["default"] == []
+    assert data["persistent"] is True
+    schema = UIBuilder("Euterpe", "Desc", {"music_apps": field}).to_schema()
+    assert schema["settings"]["music_apps"] == data
+    json.dumps(schema)

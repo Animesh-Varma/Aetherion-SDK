@@ -232,7 +232,7 @@ def _optional_int(options: Dict[str, Any], key: str) -> Optional[int]:
     try:
         return int(raw)
     except (TypeError, ValueError):
-        raise ValueError("{} must be an integer".format(key))
+        raise ValueError(f"{key} must be an integer")
 
 
 def _optional_float(options: Dict[str, Any], key: str) -> Optional[float]:
@@ -242,7 +242,7 @@ def _optional_float(options: Dict[str, Any], key: str) -> Optional[float]:
     try:
         return float(raw)
     except (TypeError, ValueError):
-        raise ValueError("{} must be a decimal number".format(key))
+        raise ValueError(f"{key} must be a decimal number")
 
 
 def _build_color(options: Dict[str, Any], log: Callable[[str], None]) -> Any:
@@ -336,13 +336,13 @@ def _finish(
     }
     result.update(summary)
     if ok:
-        logger("{} succeeded ({})".format(action, status))
+        logger(f"{action} succeeded ({status})")
     else:
         error = None
         if isinstance(response, dict):
             error = response.get("error_message")
         result["error"] = error or "host returned a non-success response"
-        logger("{} failed: {}".format(action, result["error"]))
+        logger(f"{action} failed: {result['error']}")
     return result
 
 
@@ -358,7 +358,7 @@ def run(
     try:
         if mode not in MODES:
             raise ValueError("mode must be one of: " + ", ".join(MODES))
-        logger("Running notes script in mode: {}".format(mode))
+        logger(f"Running notes script in mode: {mode}")
 
         if mode == "read_inbox_tray":
             scope = "inbox_tray"
@@ -376,9 +376,8 @@ def run(
                 target_username = None
                 target_user_id = None
             logger(
-                "Reading notes (scope={}, target_username_present={}, target_user_id_present={})".format(
-                    scope, bool(target_username), bool(target_user_id)
-                )
+                f"Reading notes (scope={scope}, target_username_present={bool(target_username)}, "
+                f"target_user_id_present={bool(target_user_id)})"
             )
             response = sdk.notes.parse(
                 target_username=target_username,
@@ -410,14 +409,10 @@ def run(
                 raise ValueError("color music requires at least one music field")
             comments_enabled = _flag(options, "comments_enabled", True)
             logger(
-                "Creating note (visibility={}, color={}, music={}, gif={}, location={}, comments_enabled={})".format(
-                    visibility,
-                    "custom" if isinstance(color, dict) else color,
-                    music is not None,
-                    gif is not None,
-                    location is not None,
-                    comments_enabled,
-                )
+                f"Creating note (visibility={visibility}, "
+                f"color={'custom' if isinstance(color, dict) else color}, "
+                f"music={music is not None}, gif={gif is not None}, "
+                f"location={location is not None}, comments_enabled={comments_enabled})"
             )
             response = sdk.notes.create(
                 text=text,
@@ -451,6 +446,6 @@ def run(
         response = sdk.notes.delete(note_id=note_id)
         return _finish(logger, mode, "notes.delete", response, {"note_id": note_id})
     except Exception as exc:
-        message = str(exc) or exc.__class__.__name__
-        logger("Notes script error ({}): {}".format(mode, message))
+        message = str(exc) or "Plugin error"
+        logger(f"Notes script error ({mode}): {message}")
         return {"ok": False, "mode": mode, "error": message}

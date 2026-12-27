@@ -1,4 +1,6 @@
 import importlib.util
+
+import pytest
 import json
 import time
 from datetime import datetime, timedelta, timezone
@@ -22,6 +24,15 @@ def load_plugin():
 euterpe = load_plugin()
 
 
+@pytest.fixture(autouse=True)
+def _reset_euterpe_globals_between_tests():
+    euterpe._LAST_AUTO_SIGNATURE = None
+    euterpe._LAST_AUTO_AT = 0.0
+    euterpe._LAST_LOCAL_TRACK = None
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    yield
+
+
 class ScriptedTransport(BaseTransport):
     def __init__(self, handler):
         self.handler = handler
@@ -42,14 +53,26 @@ def actions(transport, name):
     return [request for request in transport.requests if request["action"] == name]
 
 
-def feed_xml(track=True, artist="Synthetic Artist", title="Synthetic Track", pub_date=None):
+def feed_xml(
+    track=True,
+    artist="Synthetic Artist",
+    title="Synthetic Track",
+    pub_date=None,
+    username="synthetic_user",
+    channel_title=None,
+):
+    title_text = channel_title if channel_title is not None else f"{username} - recent tracks"
     if not track:
-        return """<?xml version="1.0"?><rss version="2.0"><channel><title>Empty</title></channel></rss>"""
+        return (
+            '<?xml version="1.0"?><rss version="2.0"><channel><title>'
+            + title_text
+            + "</title></channel></rss>"
+        )
     date_line = f"      <pubDate>{pub_date}</pubDate>\n" if pub_date else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:lfm="https://www.last.fm/api">
   <channel>
-    <title>synthetic_user - recent tracks</title>
+    <title>{title_text}</title>
     <item>
       <title>{artist} - {title}</title>
       <link>https://www.last.fm/music/Synthetic+Artist/_/Synthetic+Track</link>
@@ -79,7 +102,7 @@ def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_VERSION == "0.0.1"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
-        "actions": ["media.read", "notes.read", "notes.create"],
+        "actions": ["media.read", "notes.create"],
         "network_domains": ["lfm.xiffy.nl"],
         "storage": True,
         "secrets": [],
@@ -89,9 +112,13 @@ def test_euterpe_metadata_and_schema():
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "username", "playing_text", "poll_minutes", "attach_music", "style",
+        "music_apps", "username", "playing_text", "poll_minutes", "style",
         "idle_mode", "idle_text", "idle_gif", "lastfm_fallback", "visibility", "comments_enabled",
     }
+    assert settings["music_apps"]["type"] == "app_picker"
+    assert settings["music_apps"]["default"] == []
+    assert settings["music_apps"]["persistent"] is True
+    assert "attach_music" not in settings
     assert settings["poll_minutes"]["options"] == ["1 min", "5 min", "10 min", "15 min", "30 min", "60 min"]
     assert settings["poll_minutes"]["default"] == "5 min"
     assert "fallback" in settings["poll_minutes"]["description"].lower()
@@ -109,7 +136,7 @@ def test_euterpe_metadata_and_schema():
     assert "api_key" not in settings
     assert settings["username"]["persistent"] is True
     assert "lfm.xiffy.nl" in settings["username"]["description"]
-    assert settings["lastfm_fallback"]["default"] is False
+    assert settings["lastfm_fallback"]["default"] is True
     assert settings["playing_text"]["default"] == "Currently listening to {title} — {artist}"
     assert settings["playing_text"]["multiline"] is True
     assert settings["idle_text"]["default"] == "Not listening to anything right now"
@@ -131,12 +158,10 @@ def test_euterpe_metadata_and_schema():
     json.dumps(schema)
 
 
-def test_euterpe_track_with_music_attachment():
+def test_euterpe_fallback_track_without_music_attachment():
     def handler(request):
         if request["action"] == "net.get_text":
             return {"text": feed_xml()}, "SUCCESS", None
-        if request["action"] == "notes.find_music":
-            return {"music": MUSIC}, "SUCCESS", None
         return {}, "SUCCESS", None
 
     transport = ScriptedTransport(handler)
@@ -147,7 +172,6 @@ def test_euterpe_track_with_music_attachment():
         {
             "username": "synthetic_user",
             "playing_text": "Latest {title} by {artist} ({album})",
-            "attach_music": True,
             "style": "mint",
             "idle_mode": "Text",
             "idle_text": "Idle",
@@ -158,29 +182,22 @@ def test_euterpe_track_with_music_attachment():
     )
     assert result["ok"] is True
     assert result["playing"] is True
+    assert result["has_music"] is False
     net_request = actions(transport, "net.get_text")[0]
     assert net_request["action_type"] == "READ"
     parsed = urlparse(net_request["payload"]["url"])
     assert parsed.scheme == "https"
     assert parsed.netloc == "lfm.xiffy.nl"
     assert parsed.path == "/synthetic_user"
-
-    find_request = actions(transport, "notes.find_music")[0]
-    assert find_request["action_type"] == "READ"
-    assert find_request["payload"] == {
-        "title": "Synthetic Track",
-        "artist": "Synthetic Artist",
-        "album": "Synthetic Album",
-    }
-
+    assert parsed.query.startswith("cb=")
+    assert actions(transport, "notes.find_music") == []
     create = actions(transport, "notes.create")[0]
     assert create["action_type"] == "WRITE"
     payload = create["payload"]
     assert payload["text"] == "Latest Synthetic Track by Synthetic Artist (Synthetic Album)"
     assert payload["color"]["background_color_hex"] == "#81fa8d"
     assert payload["color"]["activation_type"] == "eoy_2026_battery"
-    assert payload["music"]["audio_asset_id"] == "dummy-asset"
-    assert "title" not in payload["music"]
+    assert payload["music"] is None
     assert payload["visibility"] == "FRIENDS"
     assert payload["comments_enabled"] is True
     assert all("synthetic_user" not in line for line in logs)
@@ -190,8 +207,6 @@ def test_euterpe_track_falls_back_to_text_and_style_without_music():
     def handler(request):
         if request["action"] == "net.get_text":
             return {"text": feed_xml()}, "SUCCESS", None
-        if request["action"] == "notes.find_music":
-            return {}, "FAILED", "No matching song"
         return {}, "SUCCESS", None
 
     sdk = ATSDK(transport=ScriptedTransport(handler))
@@ -200,13 +215,13 @@ def test_euterpe_track_falls_back_to_text_and_style_without_music():
         {
             "username": "synthetic_user",
             "playing_text": "{title} — {artist}",
-            "attach_music": True,
             "style": "sky",
             "visibility": "Friends",
         },
     )
     assert result["ok"] is True
     assert result["has_music"] is False
+    assert actions(sdk.transport, "notes.find_music") == []
     create = actions(sdk.transport, "notes.create")[0]
     payload = create["payload"]
     assert payload["text"] == "Synthetic Track — Synthetic Artist"
@@ -237,6 +252,7 @@ def test_euterpe_idle_text_gif_and_theme_modes():
     assert payload["text"] == "Away from music"
     assert payload["color"]["background_color_hex"] == "#ffd3ee"
 
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     sdk = ATSDK(transport=ScriptedTransport(handler))
     result = euterpe.run(
         sdk,
@@ -274,6 +290,7 @@ def test_euterpe_validation_and_errors():
             return {}, "FAILED", "External request failed."
         return {}, "SUCCESS", None
 
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     err_sdk = ATSDK(transport=ScriptedTransport(error_handler))
     failed = euterpe.run(
         err_sdk,
@@ -286,6 +303,7 @@ def test_euterpe_validation_and_errors():
     def malformed_handler(request):
         return {"text": "not xml"}, "SUCCESS", None
 
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     bad_sdk = ATSDK(transport=ScriptedTransport(malformed_handler))
     malformed = euterpe.run(bad_sdk, {"username": "synthetic_user"})
     assert malformed["ok"] is False
@@ -293,12 +311,10 @@ def test_euterpe_validation_and_errors():
     assert actions(bad_sdk.transport, "notes.create") == []
 
 
-def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
+def test_euterpe_normal_color_works_with_text_gif_combo():
     def handler(request):
         if request["action"] == "net.get_text":
             return {"text": feed_xml()}, "SUCCESS", None
-        if request["action"] == "notes.find_music":
-            return {"music": MUSIC}, "SUCCESS", None
         return {}, "SUCCESS", None
 
     sdk = ATSDK(transport=ScriptedTransport(handler))
@@ -307,7 +323,6 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
         {
             "username": "synthetic_user",
             "style": "blue",
-            "attach_music": True,
             "visibility": "Friends",
         },
     )
@@ -319,13 +334,15 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
         "background_color_hex": "#0A84FF",
         "activation_type": "user_led_customization",
     }
-    assert payload["music"]["audio_asset_id"] == "dummy-asset"
+    assert payload["music"] is None
+    assert actions(sdk.transport, "notes.find_music") == []
 
     def idle_handler(request):
         if request["action"] == "net.get_text":
             return {"text": feed_xml(track=False)}, "SUCCESS", None
         return {}, "SUCCESS", None
 
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     idle_sdk = ATSDK(transport=ScriptedTransport(idle_handler))
     idle = euterpe.run(
         idle_sdk,
@@ -360,15 +377,12 @@ def test_euterpe_normal_color_works_with_music_and_text_gif_combo():
 
 
 def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
-    euterpe._LAST_AUTO_SIGNATURE = None
-    euterpe._LAST_AUTO_AT = 0.0
-    state = {"title": "Synthetic Track"}
+    _reset_euterpe_state()
+    state = {"title": "Synthetic Track", "username": "synthetic_user"}
 
     def handler(request):
         if request["action"] == "net.get_text":
-            return {"text": feed_xml(title=state["title"])}, "SUCCESS", None
-        if request["action"] == "notes.find_music":
-            return {}, "FAILED", "No matching song"
+            return {"text": feed_xml(title=state["title"], username=state["username"])}, "SUCCESS", None
         return {}, "SUCCESS", None
 
     transport = ScriptedTransport(handler)
@@ -376,7 +390,6 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     options = {
         "username": "synthetic_user",
         "playing_text": "{title} — {artist}",
-        "attach_music": False,
         "style": "default",
         "visibility": "Friends",
         "_auto_sync": True,
@@ -391,24 +404,30 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     assert len(actions(transport, "notes.create")) == 1
 
     state["title"] = "Different Song"
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     third = euterpe.run(sdk, options)
     assert third["ok"] is True
     assert not third.get("skipped")
     assert len(actions(transport, "notes.create")) == 2
     assert actions(transport, "notes.create")[-1]["payload"]["text"] == "Different Song — Synthetic Artist"
 
-    # Changing the username invalidates the auto-sync snapshot even with the same feed.
+    # Changing the username invalidates the auto-sync snapshot even with a matching feed.
+    state["username"] = "synthetic_user_2"
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     other_user = euterpe.run(sdk, dict(options, username="synthetic_user_2"))
     assert other_user["ok"] is True
     assert not other_user.get("skipped")
     assert len(actions(transport, "notes.create")) == 3
 
     # Manual runs are not suppressed by the auto-sync cache.
+    state["username"] = "synthetic_user"
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     manual = euterpe.run(sdk, {k: v for k, v in options.items() if k != "_auto_sync"})
     assert manual["ok"] is True
     assert len(actions(transport, "notes.create")) == 4
 
     # Ephemeral GIF picker is absent in auto runs: fall back to text instead of erroring.
+    _reset_euterpe_state()
     idle_transport = ScriptedTransport(lambda r: (
         ({"text": feed_xml(track=False)}, "SUCCESS", None)
         if r["action"] == "net.get_text" else ({}, "SUCCESS", None)
@@ -424,7 +443,7 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     assert idle_payload["gif"] is None
 
 
-def test_euterpe_uses_device_now_playing_without_feed_polling():
+def test_euterpe_uses_selected_music_app_now_playing_without_feed_polling():
     def handler(request):
         if request["action"] == "media.now_playing":
             return {
@@ -434,10 +453,12 @@ def test_euterpe_uses_device_now_playing_without_feed_polling():
                     "artist": "Local Artist",
                     "album": "Local Album",
                     "source": "device",
+                    "package_name": "com.example.music",
+                    "app_label": "Example Music",
                 },
             }, "SUCCESS", None
-        if request["action"] == "notes.find_music":
-            return {"music": MUSIC}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("no feed poll while selected music app is playing")
         return {}, "SUCCESS", None
 
     transport = ScriptedTransport(handler)
@@ -445,23 +466,21 @@ def test_euterpe_uses_device_now_playing_without_feed_polling():
     result = euterpe.run(
         sdk,
         {
-            "username": "synthetic_user",
+            "music_apps": ["com.example.music"],
             "playing_text": "{title} — {artist}",
-            "attach_music": True,
             "style": "blue",
             "visibility": "Friends",
         },
     )
     assert result["ok"] is True
     assert result["playing"] is True
+    assert result["has_music"] is False
     assert actions(transport, "net.get_text") == []
-    find_request = actions(transport, "notes.find_music")[0]
-    assert find_request["payload"]["title"] == "Current Local Song"
-    assert find_request["payload"]["artist"] == "Local Artist"
+    assert actions(transport, "notes.find_music") == []
     payload = actions(transport, "notes.create")[0]["payload"]
     assert payload["text"] == "Current Local Song — Local Artist"
     assert payload["color"]["activation_type"] == "user_led_customization"
-    assert payload["music"]["audio_asset_id"] == "dummy-asset"
+    assert payload["music"] is None
 
 
 def test_euterpe_two_minute_idle_check_skips_lastfm_feed():
@@ -481,6 +500,7 @@ def test_euterpe_two_minute_idle_check_skips_lastfm_feed():
         sdk,
         {
             "username": "synthetic_user",
+            "music_apps": ["com.example.music"],
             "idle_mode": "Text",
             "idle_text": "Not listening right now",
             "visibility": "Friends",
@@ -552,6 +572,7 @@ def test_euterpe_stale_local_suppression_clears_after_different_fallback_track()
     assert actions(transport, "notes.create") == []
 
     feed.update(title="New Song", artist="New Artist")
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     accepted = euterpe.run(sdk, options)
     assert accepted["ok"] is True
     assert not accepted.get("skipped")
@@ -559,6 +580,7 @@ def test_euterpe_stale_local_suppression_clears_after_different_fallback_track()
     assert len(actions(transport, "notes.create")) == 1
 
     feed.update(title="Old Song", artist="Old Artist")
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     later = euterpe.run(sdk, options)
     assert later["ok"] is True
     assert not later.get("skipped")
@@ -569,6 +591,7 @@ def _reset_euterpe_state():
     euterpe._LAST_AUTO_SIGNATURE = None
     euterpe._LAST_AUTO_AT = 0.0
     euterpe._LAST_LOCAL_TRACK = None
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
 
 
 def _idle_handler(request):
@@ -792,6 +815,7 @@ def test_euterpe_media_access_confirmed_stopped_goes_idle_without_lastfm_poll():
         sdk,
         {
             "username": "synthetic_user",
+            "music_apps": ["com.example.music"],
             "lastfm_fallback": False,
             "idle_mode": "Text + GIF + theme",
             "idle_text": "Not listening right now",
@@ -832,6 +856,7 @@ def test_euterpe_lastfm_fallback_is_opt_in_when_media_access_unavailable():
     assert actions(transport, "net.get_text") == []
     assert actions(transport, "notes.create")[0]["payload"]["text"] == "Not listening right now"
 
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
     on_transport = ScriptedTransport(handler)
     on = euterpe.run(
         ATSDK(transport=on_transport),
@@ -850,15 +875,28 @@ def test_euterpe_lastfm_fallback_is_opt_in_when_media_access_unavailable():
 def test_euterpe_works_without_username_when_local_media_or_idle():
     def playing_handler(request):
         if request["action"] == "media.now_playing":
-            return {"playing": True, "media_access": True, "track": {"title": "Local Song", "artist": "Local Artist", "album": ""}}, "SUCCESS", None
+            return {
+                "playing": True,
+                "media_access": True,
+                "track": {
+                    "title": "Local Song",
+                    "artist": "Local Artist",
+                    "album": "",
+                    "package_name": "com.example.music",
+                },
+            }, "SUCCESS", None
         if request["action"] == "net.get_text":
-            raise AssertionError("no feed poll when local track playing")
+            raise AssertionError("no feed poll when selected local app playing")
         return {}, "SUCCESS", None
 
     transport = ScriptedTransport(playing_handler)
     playing = euterpe.run(
         ATSDK(transport=transport),
-        {"lastfm_fallback": False, "attach_music": False, "visibility": "Friends"},
+        {
+            "music_apps": ["com.example.music"],
+            "lastfm_fallback": False,
+            "visibility": "Friends",
+        },
     )
     assert playing["ok"] is True and playing["playing"] is True
     assert "Local Song" in actions(transport, "notes.create")[0]["payload"]["text"]
@@ -867,13 +905,18 @@ def test_euterpe_works_without_username_when_local_media_or_idle():
         if request["action"] == "media.now_playing":
             return {"playing": False, "media_access": True, "track": None}, "SUCCESS", None
         if request["action"] == "net.get_text":
-            raise AssertionError("no feed poll when confirmed idle")
+            raise AssertionError("no feed poll when fallback disabled")
         return {}, "SUCCESS", None
 
     idle_transport = ScriptedTransport(idle_handler)
     idle = euterpe.run(
         ATSDK(transport=idle_transport),
-        {"lastfm_fallback": False, "idle_mode": "Text", "idle_text": "Not listening right now"},
+        {
+            "music_apps": ["com.example.music"],
+            "lastfm_fallback": False,
+            "idle_mode": "Text",
+            "idle_text": "Not listening right now",
+        },
     )
     assert idle["ok"] is True and idle["playing"] is False
     assert actions(idle_transport, "notes.create")[0]["payload"]["text"] == "Not listening right now"
@@ -972,7 +1015,7 @@ def test_euterpe_local_playback_uses_host_stop_timestamp_and_persists_memory():
         action = request["action"]
         if action == "media.now_playing":
             if state["playing"]:
-                return {"playing": True, "media_access": True, "track": {"title": "Local Song", "artist": "Local Artist", "album": ""}}, "SUCCESS", None
+                return {"playing": True, "media_access": True, "track": {"title": "Local Song", "artist": "Local Artist", "album": "", "package_name": "com.example.music"}}, "SUCCESS", None
             return {"playing": False, "media_access": True, "last_played_at_ms": state["last_played"], "track": None}, "SUCCESS", None
         if action == "misc.memory_retrieve":
             return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
@@ -987,9 +1030,9 @@ def test_euterpe_local_playback_uses_host_stop_timestamp_and_persists_memory():
         sdk,
         {
             "username": "",
+            "music_apps": ["com.example.music"],
             "lastfm_fallback": False,
             "playing_text": "Now {title}",
-            "attach_music": False,
             "idle_mode": "Text",
             "idle_text": "Idle",
         },
@@ -1004,8 +1047,8 @@ def test_euterpe_local_playback_uses_host_stop_timestamp_and_persists_memory():
         sdk,
         {
             "username": "",
+            "music_apps": ["com.example.music"],
             "lastfm_fallback": False,
-            "attach_music": False,
             "idle_mode": "Text",
             "idle_text": "Last listened {last_listened_hm} ago ({last_listened_mins}).",
         },
@@ -1041,7 +1084,6 @@ def test_euterpe_lastfm_feed_pubdate_sets_last_listened_timestamp():
             "username": "synthetic_user",
             "lastfm_fallback": True,
             "playing_text": "Now {title}",
-            "attach_music": False,
             "idle_mode": "Text",
             "idle_text": "Idle",
         },
@@ -1117,7 +1159,12 @@ def test_euterpe_run_sends_newlines_in_playing_and_idle_text():
             return {
                 "playing": True,
                 "media_access": True,
-                "track": {"title": "Synthetic Track", "artist": "Synthetic Artist", "album": ""},
+                "track": {
+                    "title": "Synthetic Track",
+                    "artist": "Synthetic Artist",
+                    "album": "",
+                    "package_name": "com.example.music",
+                },
             }, "SUCCESS", None
         return {}, "SUCCESS", None
 
@@ -1125,8 +1172,8 @@ def test_euterpe_run_sends_newlines_in_playing_and_idle_text():
     playing = euterpe.run(
         ATSDK(transport=transport),
         {
+            "music_apps": ["com.example.music"],
             "playing_text": "  Now playing\n{title} — {artist}\n  ",
-            "attach_music": False,
             "style": "default",
             "visibility": "Friends",
         },
@@ -1139,14 +1186,173 @@ def test_euterpe_run_sends_newlines_in_playing_and_idle_text():
             return {"playing": False, "media_access": True, "track": None}, "SUCCESS", None
         return {}, "SUCCESS", None
 
-    idle_transport = ScriptedTransport(idle_handler)
+    song_idle_transport = ScriptedTransport(idle_handler)
     idle = euterpe.run(
-        ATSDK(transport=idle_transport),
+        ATSDK(transport=song_idle_transport),
         {
+            "music_apps": ["com.example.music"],
+            "lastfm_fallback": False,
             "idle_mode": "Text",
             "idle_text": "  Not listening\nLast listened at {last_listened_at}\n  ",
             "visibility": "Friends",
         },
     )
     assert idle["ok"] is True
-    assert actions(idle_transport, "notes.create")[0]["payload"]["text"] == "Not listening\nLast listened at never"
+    assert actions(song_idle_transport, "notes.create")[0]["payload"]["text"] == "Not listening\nLast listened at never"
+
+
+def test_euterpe_ignores_local_media_from_unselected_or_no_apps():
+    def local_media_handler(request):
+        if request["action"] == "media.now_playing":
+            return {
+                "playing": True,
+                "media_access": True,
+                "track": {
+                    "title": "Local Song",
+                    "artist": "Local Artist",
+                    "album": "",
+                    "package_name": "com.other.player",
+                },
+            }, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    # Selected app does not match the playing package: ignore local and use Last.fm.
+    transport = ScriptedTransport(local_media_handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "music_apps": ["com.example.music"],
+            "username": "synthetic_user",
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    assert "Local Song" not in actions(transport, "notes.create")[0]["payload"]["text"]
+    assert "Synthetic Track" in actions(transport, "notes.create")[0]["payload"]["text"]
+    assert len(actions(transport, "net.get_text")) == 1
+    assert all("com.other.player" not in line for line in (result.get("logs") or []))
+
+    # No selected apps: local media is not used even when playing, Last.fm is used.
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    no_apps_transport = ScriptedTransport(local_media_handler)
+    no_apps = euterpe.run(
+        ATSDK(transport=no_apps_transport),
+        {"username": "synthetic_user", "visibility": "Friends"},
+    )
+    assert no_apps["ok"] is True
+    assert "Local Song" not in actions(no_apps_transport, "notes.create")[0]["payload"]["text"]
+    assert "Synthetic Track" in actions(no_apps_transport, "notes.create")[0]["payload"]["text"]
+
+
+def test_euterpe_selected_app_preferred_even_when_fallback_default_on():
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {
+                "playing": True,
+                "media_access": True,
+                "track": {
+                    "title": "Local Win",
+                    "artist": "Local Artist",
+                    "album": "",
+                    "package_name": "com.example.music",
+                },
+            }, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            raise AssertionError("selected local app must not wait for Last.fm")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {"music_apps": ["com.example.music"], "visibility": "Friends"},
+    )
+    assert result["ok"] is True
+    assert result["playing"] is True
+    assert actions(transport, "net.get_text") == []
+    assert "Local Win" in actions(transport, "notes.create")[0]["payload"]["text"]
+
+
+def test_lastfm_live_now_playing_row_detected_without_pubdate_and_validates_channel():
+    live_feed = """<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:lfm="https://www.last.fm/api">
+  <channel>
+    <title>synthetic_user - recent tracks</title>
+    <item>
+      <title>Synthetic Artist - Live Track</title>
+      <lfm:artist>Synthetic Artist</lfm:artist>
+      <lfm:track>Live Track</lfm:track>
+      <lfm:album>Live Album</lfm:album>
+    </item>
+    <item>
+      <title>Synthetic Artist - Older Track</title>
+      <pubDate>Sun, 27 Dec 2026 10:00:00 GMT</pubDate>
+      <lfm:artist>Synthetic Artist</lfm:artist>
+      <lfm:track>Older Track</lfm:track>
+      <lfm:album>Older Album</lfm:album>
+    </item>
+  </channel>
+</rss>"""
+    track = euterpe._extract_track(live_feed, username="synthetic_user")
+    assert track["title"] == "Live Track"
+    assert track["artist"] == "Synthetic Artist"
+    assert track["album"] == "Live Album"
+    assert track["now_playing"] is True
+    assert track["published_at_ms"] is None
+
+    scrobbled = euterpe._extract_track(feed_xml(pub_date="Sun, 27 Dec 2026 10:00:00 GMT"), username="synthetic_user")
+    assert scrobbled["title"] == "Synthetic Track"
+    assert scrobbled["now_playing"] is False
+    assert isinstance(scrobbled["published_at_ms"], int)
+
+    for bad_xml in (
+        feed_xml(username="other_user"),
+        feed_xml(channel_title="synthetic_user - the end"),
+        """<?xml version="1.0"?><rss version="2.0"><channel><title>synthetic_user - recent tracks</title><item></item></channel></rss>""",
+    ):
+        try:
+            parsed = euterpe._extract_track(bad_xml, username="synthetic_user")
+            assert parsed is None
+        except ValueError:
+            pass
+
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": live_feed}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {"username": "synthetic_user", "visibility": "Friends"},
+    )
+    assert result["ok"] is True
+    assert "Live Track" in actions(transport, "notes.create")[0]["payload"]["text"]
+    url = actions(transport, "net.get_text")[0]["payload"]["url"]
+    assert "cb=" in url
+
+
+def test_lastfm_lookup_is_throttled_for_tight_media_changes():
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {"username": "synthetic_user", "visibility": "Friends"}
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True
+    assert len(actions(transport, "net.get_text")) == 1
+
+    second = euterpe.run(sdk, options)
+    assert second["ok"] is True
+    assert second.get("skipped") is True
+    assert len(actions(transport, "net.get_text")) == 1
+
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = int(time.time() * 1000) - euterpe.LIVE_LOOKUP_MIN_INTERVAL_MS - 1
+    third = euterpe.run(sdk, options)
+    assert third["ok"] is True
+    assert not third.get("skipped")
+    assert len(actions(transport, "net.get_text")) == 2

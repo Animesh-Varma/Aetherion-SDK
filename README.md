@@ -18,7 +18,8 @@ Contact: <animesh_varma@protonmail.com>
 
 > **Status:** public v0.0.1 (Hedgehog) preview. Not production-ready. Use a test account and a
 > device you control. Plugins run in-process in the app's embedded Python runtime (Chaquopy)
-> and are **not sandboxed**.
+> under a **restricted Python sandbox** (AST validation + runtime allowlists). This is an
+> in-process restriction, not OS-process isolation.
 
 Aetherion is an independent proof of concept, not affiliated with or endorsed by Meta Platforms,
 Inc. or Instagram. Use it in accordance with applicable terms and only with accounts and devices
@@ -125,6 +126,31 @@ their consent snapshot. Notes writes require explicit per-run approval. Reviewed
 plugin is listed in the Aetherion Hub (reviewed by Aetherion maintainers); it is not a security
 audit, and Hub signature/allowlist verification is not implemented yet.
 
+### Restricted Python sandbox
+
+`aetherion.sandbox` is shared by `plugin_tools` (check/compile) and the app host at install,
+static discovery, load and run:
+
+- **AST validation** allowlists imports (`aetherion.plugins`, `aetherion.ui`, and safe pure
+  stdlib modules such as `json`, `re`, `math`, `time`, `datetime`, `hashlib`, `hmac`,
+  `base64`, `urllib.parse`, `email.utils`, `xml.etree.ElementTree`, `typing`, `collections`,
+  `itertools`, `functools`, `string`, `unicodedata`, `statistics`). It rejects `os`, `sys`,
+  `subprocess`, `socket`, `ssl`, `http`, `urllib.request`, `pathlib`, `io`, `shutil`,
+  `tempfile`, `ctypes`, `importlib`, `builtins`, `pickle`, `marshal`, class definitions,
+  relative imports and wildcard imports.
+- **Restricted names/attributes** reject `eval`, `exec`, `compile`, `open`, `input`,
+  `__import__`, `globals`, `locals`, `vars`, `getattr`, `setattr`, `delattr`, `breakpoint`,
+  `memoryview`, dunder/private attribute access (`_`-prefixed) and format-string attribute
+  traversal (`str.format`/`format_map`).
+- **Runtime allowlist** executes plugins with restricted builtins and a module proxy that
+  exposes only allowlisted public attributes (for example `xml.etree.ElementTree.fromstring`
+  is allowed while file-reading `parse`/`iterparse` are not). All side effects, storage and
+  network calls must go through declared SDK/host actions and their scopes.
+
+This raises the bar for plugin code and rejects unsafe files with a clear error, but it is
+in-process Python restriction, **not OS-process isolation** and not a security guarantee beyond
+the host's declared-action/consent enforcement.
+
 ## UI schema
 
 `UIBuilder(...).to_schema()` returns `plugin_title`, `plugin_description` and `settings` field
@@ -133,7 +159,8 @@ dicts. Field classes:
 - `StringField(label, default="", description="", persistent=False, multiline=False)`
 - `BoolField`, `IntField(min_val, max_val)`, `DropdownField(options)`, `OAuthField`
 - Native pickers: `MusicPickerField`, `LocationPickerField`, `GifPickerField`,
-  `StylePickerField(options)`
+  `StylePickerField(options)` and `AppPickerField` (`app_picker`, persistent list of selected
+  package names populated by the host from installed/observed apps, default `[]`).
 - Any field accepts `persistent=True` to keep the user's value across runs; `multiline=True`
   on `StringField` preserves line breaks in a multi-line editor. Picker selections are
   ephemeral by default; a non-sensitive GIF idle choice may opt in to persistence as
@@ -161,21 +188,24 @@ listed in the [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub):
 - `profile_viewer.py` — **Profile Viewer**: open a profile you can view inside the app.
 - `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
   audience and comments. Note text supports newlines.
-- `euterpe.py` — **Euterpe**: share the currently playing or latest track. Local now-playing
-  comes from the device media session when notification access is granted; an optional
-  username-only Last.fm recent-scrobbles fallback reads the public feed at `lfm.xiffy.nl`.
-  `playing_text` supports `{title}`, `{artist}` and `{album}` (default
+- `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note without
+  attaching Instagram music. Local now-playing is limited to **user-selected music apps**
+  (`music_apps` app picker; default none) and uses the device media session event-driven with
+  no network wait. If no selected app is playing, the **on-by-default** username-only Last.fm
+  fallback reads `lfm.xiffy.nl`: best-effort live now-playing row first (first item without
+  `pubDate`), otherwise the latest scrobbled track; lookups are throttled (minimum 8 seconds
+  between requests). `playing_text` supports `{title}`, `{artist}` and `{album}` (default
   `Currently listening to {title} — {artist}`). `idle_text` supports `{last_listened_hm}`
   (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}` (`135 mins`), `{last_listened_at}`
   (`3 dec 4:54 AM`) and `{last_listened_at_24}` (`3 dec 16:54`); unknown timestamps render
-  `never`. Newlines are preserved. The optional `lastfm_fallback` reads the latest scrobbled
-  track, not live now-playing.
+  `never`. Newlines are preserved. Permissions are `media.read`, `notes.create`,
+  `lfm.xiffy.nl`, storage, `background_work: true`.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling
 
 ```bash
-# Validate metadata, literal PLUGIN_PERMISSIONS and build_ui() schemas
+# Validate sandbox policy, metadata, literal PLUGIN_PERMISSIONS and build_ui() schemas
 PYTHONPATH=src python -m aetherion.plugin_tools check examples/plugins
 
 # Compile local .py plugins to .pyc + dev manifest.json
@@ -194,6 +224,7 @@ src/aetherion/
 ├─ modules/     notes, media, profile, net, feed, posts, stories, dm, ...
 ├─ ui/          UIBuilder and field types
 ├─ plugins/     PluginLogger
+├─ sandbox.py   restricted AST/runtime sandbox policy
 └─ plugin_tools.py  check/compile plugin CLI
 examples/plugins/  example plugins and developer fixture
 tests/             pytest suite
@@ -202,7 +233,8 @@ index.html, style.css, theme.js  static SDK availability page
 
 ## Limits
 
-- Early public preview; no production or security guarantees; plugins are not sandboxed.
+- Early public preview; no production or security guarantees. Plugins run in a restricted
+  in-process Python sandbox, not OS-process isolation.
 - The host enforces declared actions, exact network hosts and consent snapshots; the UI and
   write-approval rules live in Aetherion-app.
 - No Hub signature or allowlist verification yet; Reviewed simply means listed in the Hub.
