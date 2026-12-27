@@ -6,11 +6,10 @@
 
 Repositories:
 
-- **Aetherion-app** — Android host, native transport, Notes API and plugin manager:
+- **Aetherion-app** — Android host, Notes API and plugin manager:
   <https://github.com/Animesh-Varma/Aetherion-app>
-- **Aetherion-SDK** (this repo) — Python SDK, UI schema, plugin contract and local plugin
-  tooling.
-- **Aetherion-hub** — public plugin registry and static storefront:
+- **Aetherion-SDK** (this repo) — Python SDK, UI schema, plugin contract and local plugin tooling.
+- **Aetherion-hub** — plugin registry and static storefront:
   <https://github.com/Animesh-Varma/Aetherion-hub> ·
   <https://animesh-varma.github.io/Aetherion-hub/>
 
@@ -21,11 +20,11 @@ Contact: <animesh_varma@protonmail.com>
 > **Status:** public v0.0.1 (Hedgehog) preview. Not production-ready. Use a test account and a
 > device you control. **Accounts with 2FA are not currently supported.** Plugins run in-process
 > in the app's embedded Python runtime (Chaquopy) under a **restricted Python sandbox** (AST
-> validation + runtime allowlists). This is an in-process restriction, not OS-process isolation.
+> validation + runtime allowlists). That's an in-process restriction, not OS-process isolation.
 
 Aetherion is an independent proof of concept, not affiliated with or endorsed by Meta Platforms,
-Inc. or Instagram. Use it in accordance with applicable terms and only with accounts and devices
-you control.
+Inc. or Instagram. Use it in line with applicable terms, and only with accounts and devices you
+control.
 
 ## Install and test
 
@@ -36,11 +35,10 @@ python -m pip install -e .
 python -m pytest
 ```
 
-The package name on PyPI is **`aetherion-sdk`**. Publishing is handled by
-`.github/workflows/publish.yml` on a published GitHub release using PyPI trusted publishing
-(`pypa/gh-action-pypi-publish`, GitHub environment `release`, no API token stored in the repo).
-For trusted publishing to succeed, the PyPI publisher for project `aetherion-sdk` must match the
-GitHub claims exactly (names are case-sensitive):
+The PyPI package is **`aetherion-sdk`**. Releases go out from `.github/workflows/publish.yml`
+when a GitHub release is published, using PyPI trusted publishing (environment `release`; no API
+token is stored in the repo). The PyPI project `aetherion-sdk` has to match the GitHub claims
+exactly (case-sensitive):
 
 | Field | Value |
 |---|---|
@@ -50,13 +48,13 @@ GitHub claims exactly (names are case-sensitive):
 | Workflow filename | `publish.yml` |
 | Environment | `release` |
 
-If the release is not yet available on PyPI, install from a source checkout as shown above.
+If the release isn't on PyPI yet, install from a source checkout as above.
 
 ## Quick start
 
 `AetherionSDK` exposes module namespaces (`notes`, `net`, `media`, `profile`, `feed`, `posts`,
 `stories`, `highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`,
-`search`, `live`, `misc`, `events`) and mock mode for local development:
+`search`, `live`, `misc`, `events`) plus a mock mode for local development:
 
 ```python
 from aetherion import AetherionSDK
@@ -102,15 +100,15 @@ def run(sdk, options, log=None):
     return {"ok": response.get("status") == "SUCCESS"}
 ```
 
-- `build_ui()` returns a `UIBuilder` (or compatible schema dict). Only fields declared by the
-  plugin are rendered by the host.
-- `run(sdk, options, log=None)` receives the SDK, option values keyed by field key, and an
-  optional log callback. Return a small JSON-serializable dict, including `ok: false` and an
-  `error` message on expected failure. Do not log secrets or personal data.
-- `PLUGIN_PERMISSIONS` must be a top-level literal. The host reads custom-plugin permissions
-  statically (AST) before import; dynamic values are rejected. Metadata constants such as
-  `PLUGIN_TITLE`, `PLUGIN_VERSION` and `PLUGIN_AUTHOR` are local development convenience only;
-  the app uses the authoritative Hub or app manifest for display and trust.
+- `build_ui()` returns a `UIBuilder` (or compatible schema dict). The host only renders fields
+  the plugin declares.
+- `run(sdk, options, log=None)` gets the SDK, option values keyed by field key, and an optional
+  log callback. Return a small JSON-serializable dict, with `ok: false` and an `error` message
+  for expected failures. Don't log secrets or personal data.
+- `PLUGIN_PERMISSIONS` must be a top-level literal. The host reads plugin permissions statically
+  (AST) before import, so dynamic values are rejected. `PLUGIN_TITLE`, `PLUGIN_VERSION` and
+  `PLUGIN_AUTHOR` are only local development conveniences; the app uses the Hub or app manifest
+  as the authoritative source for display and trust.
 
 ### Scopes and host behaviour
 
@@ -118,15 +116,15 @@ def run(sdk, options, log=None):
 |---|---|
 | `actions` | Host actions a plugin may call (`notes.read`, `notes.create`, `notes.delete`, `profile.read`, `media.read`). |
 | `network_domains` | Exact HTTPS hosts allowed for host-mediated text/JSON reads (no wildcards). |
-| `storage` | Whether the plugin may persist non-ephemeral settings and `misc.memory_save`/`memory_retrieve` values. |
+| `storage` | Whether the plugin may keep non-ephemeral settings and `misc.memory_save`/`memory_retrieve` values. |
 | `secrets` | Field names the host may store encrypted via Android Keystore and mask in the UI. |
 | `background_work` | Explicit permission to run or act outside the foreground; default `false`. |
-| `no_step` | Default `false`: the host performs automatic read-only native preparation before relevant actions; `true` opts out. |
+| `no_step` | Default `false`: the host does automatic read-only native preparation before relevant actions; `true` opts out. |
 
-Plugins run in-process and can only use the host actions and exact network hosts granted by
-their consent snapshot. Notes writes require explicit per-run approval. Reviewed means the
-plugin is listed in the Aetherion Hub (reviewed by Aetherion maintainers); it is not a security
-audit, and Hub signature/allowlist verification is not implemented yet.
+Plugins run in-process and can only use the host actions and exact network hosts in their
+consent snapshot. Notes writes need explicit approval for each run. **Reviewed** means the plugin
+is listed in the Aetherion Hub and looked over by Aetherion's maintainer; it isn't a security
+audit. Hub signature/allowlist verification isn't implemented yet.
 
 ### Restricted Python sandbox
 
@@ -144,14 +142,14 @@ static discovery, load and run:
   `__import__`, `globals`, `locals`, `vars`, `getattr`, `setattr`, `delattr`, `breakpoint`,
   `memoryview`, dunder/private attribute access (`_`-prefixed) and format-string attribute
   traversal (`str.format`/`format_map`).
-- **Runtime allowlist** executes plugins with restricted builtins and a module proxy that
-  exposes only allowlisted public attributes (for example `xml.etree.ElementTree.fromstring`
-  is allowed while file-reading `parse`/`iterparse` are not). All side effects, storage and
-  network calls must go through declared SDK/host actions and their scopes.
+- **Runtime allowlist** runs plugins with restricted builtins and a module proxy that exposes
+  only allowlisted public attributes (for example `xml.etree.ElementTree.fromstring` is allowed
+  while the file-reading `parse`/`iterparse` are not). All side effects, storage and network
+  calls have to go through declared SDK/host actions and their scopes.
 
-This raises the bar for plugin code and rejects unsafe files with a clear error, but it is
-in-process Python restriction, **not OS-process isolation** and not a security guarantee beyond
-the host's declared-action/consent enforcement.
+This raises the bar for plugin code and rejects unsafe files with a clear error, but it's
+in-process Python restriction — **not OS-process isolation**, and not a security guarantee
+beyond the host's declared-action and consent enforcement.
 
 ## UI schema
 
@@ -163,10 +161,10 @@ dicts. Field classes:
 - Native pickers: `MusicPickerField`, `LocationPickerField`, `GifPickerField`,
   `StylePickerField(options)` and `AppPickerField` (`app_picker`, persistent list of selected
   package names populated by the host from installed/observed apps, default `[]`).
-- Any field accepts `persistent=True` to keep the user's value across runs; `multiline=True`
-  on `StringField` preserves line breaks in a multi-line editor. Picker selections are
-  ephemeral by default; a non-sensitive GIF idle choice may opt in to persistence as
-  `gif_media_id`/optional `is_sticker` only. Music and location pickers are never persisted.
+- Any field accepts `persistent=True` to keep the user's value across runs; `multiline=True` on
+  `StringField` keeps line breaks in a multi-line editor. Picker selections are ephemeral by
+  default; a non-sensitive GIF idle choice may opt in to persistence as `gif_media_id`/optional
+  `is_sticker` only. Music and location pickers are never persisted.
 
 ```python
 from aetherion.ui import StringField, UIBuilder
@@ -205,7 +203,7 @@ listed in the [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub):
   and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
   (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
   (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Permissions are
-  `media.read`, `notes.create`, `notes.read` (music lookup), `lfm.xiffy.nl`, storage,
+  `media.read`, `notes.create`, `notes.read` (music lookup), `lfm.xiffy.nl`, storage and
   `background_work: true`.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
@@ -219,9 +217,9 @@ PYTHONPATH=src python -m aetherion.plugin_tools check examples/plugins
 PYTHONPATH=src python -m aetherion.plugin_tools compile examples/plugins build/plugins
 ```
 
-The compile command's `manifest.json` is local development output and is not authoritative for
-display or trust. The app's **Add plugin** accepts local `.py` sources; compiled `.pyc` bundles
-require an authoritative Hub manifest.
+The compile command's `manifest.json` is local development output and isn't authoritative for
+display or trust. The app's **Add plugin** takes local `.py` sources; compiled `.pyc` bundles
+need an authoritative Hub manifest.
 
 ## Repository layout
 
@@ -244,7 +242,7 @@ index.html, style.css, theme.js  static SDK availability page
   in-process Python sandbox, not OS-process isolation.
 - The host enforces declared actions, exact network hosts and consent snapshots; the UI and
   write-approval rules live in Aetherion-app.
-- No Hub signature or allowlist verification yet; Reviewed simply means listed in the Hub.
+- No Hub signature or allowlist verification yet; Reviewed just means listed in the Hub.
 - Protocol behaviour and platform rules can change. Use test accounts and devices you control.
 
 ## License
@@ -257,5 +255,5 @@ or derivatives must provide corresponding source under the same license and keep
 software comes with no warranty. See <https://www.gnu.org/licenses/gpl-3.0.html>.
 
 Contributions are accepted **inbound=outbound** under GPL-3.0-or-later (no CLA or copyright
-assignment; contributors retain copyright). Contact:
+assignment; contributors keep their copyright). Contact:
 <animesh_varma@protonmail.com>.
