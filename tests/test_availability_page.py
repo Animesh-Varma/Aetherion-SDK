@@ -135,6 +135,10 @@ def test_availability_page_uses_local_assets_and_current_wording():
     assert [script.get("src") for script in parser.scripts] == ["theme.js"]
     stylesheets = [link.get("href") for link in parser.links if link.get("rel") == "stylesheet"]
     assert stylesheets == ["style.css"]
+    icons = [link.get("href") for link in parser.links if link.get("rel") == "icon"]
+    assert icons == ["logo.svg"]
+    assert 'src="logo.svg"' in html
+    assert (PAGE_PATH.parent / "logo.svg").is_file()
     assert all("http://" not in script.get("src", "") and "https://" not in script.get("src", "")
                for script in parser.scripts)
     assert ("in " + "sdk") not in html.lower()

@@ -1,3 +1,5 @@
+<img src="logo.svg" width="72" height="72" alt="Aetherion logo">
+
 # Aetherion SDK
 
 **Python SDK, UI schema and plugin contract for Aetherion — an early local-first Android Notes and plugin proof of concept.**
