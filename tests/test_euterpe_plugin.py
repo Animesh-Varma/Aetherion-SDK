@@ -139,7 +139,10 @@ def test_euterpe_metadata_and_schema():
     assert settings["lastfm_fallback"]["default"] is True
     assert settings["playing_text"]["default"] == "Currently listening to {title} — {artist}"
     assert settings["playing_text"]["multiline"] is True
-    assert settings["idle_text"]["default"] == "Not listening to anything right now"
+    assert settings["idle_text"]["default"] == (
+        "Not listening to anything right now\nLast listened at {last_listened_at}"
+    )
+    assert "two lines" in settings["idle_text"]["description"]
     assert settings["idle_text"]["multiline"] is True
     assert "Last listened at {last_listened_at}" in settings["idle_text"]["description"]
     assert settings["idle_mode"]["label"] == "Idle"
@@ -439,7 +442,7 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     )
     assert idle["ok"] is True
     idle_payload = actions(idle_transport, "notes.create")[0]["payload"]
-    assert idle_payload["text"] == "Not listening to anything right now"
+    assert idle_payload["text"] == "Not listening to anything right now\nLast listened at never"
     assert idle_payload["gif"] is None
 
 
@@ -697,7 +700,7 @@ def test_euterpe_auto_idle_gif_mode_without_gif_degrades_to_text():
     )
     assert result["ok"] is True
     payload = actions(transport, "notes.create")[0]["payload"]
-    assert payload["text"] == "Not listening to anything right now"
+    assert payload["text"] == "Not listening to anything right now\nLast listened at never"
     assert payload["gif"] is None
     assert payload["color"] == "default"
 
@@ -1139,6 +1142,12 @@ def test_idle_text_substitutes_wall_clock_variables_and_never_fallback():
         now_ms,
         tz=tz,
     ) == "Last heard never / never / never / never"
+    assert euterpe._format_idle_text(
+        euterpe.DEFAULT_IDLE_TEXT,
+        None,
+        now_ms,
+        tz=tz,
+    ) == "Not listening to anything right now\nLast listened at never"
 
 
 def test_format_text_and_idle_text_preserve_newlines_and_only_trim():

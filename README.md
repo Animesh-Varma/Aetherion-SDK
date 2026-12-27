@@ -189,17 +189,18 @@ listed in the [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub):
 - `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
   audience and comments. Note text supports newlines.
 - `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note without
-  attaching Instagram music. Local now-playing is limited to **user-selected music apps**
+  attaching music to the Note. Local now-playing is limited to **user-selected music apps**
   (`music_apps` app picker; default none) and uses the device media session event-driven with
   no network wait. If no selected app is playing, the **on-by-default** username-only Last.fm
   fallback reads `lfm.xiffy.nl`: best-effort live now-playing row first (first item without
   `pubDate`), otherwise the latest scrobbled track; lookups are throttled (minimum 8 seconds
   between requests). `playing_text` supports `{title}`, `{artist}` and `{album}` (default
-  `Currently listening to {title} — {artist}`). `idle_text` supports `{last_listened_hm}`
-  (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}` (`135 mins`), `{last_listened_at}`
-  (`3 dec 4:54 AM`) and `{last_listened_at_24}` (`3 dec 16:54`); unknown timestamps render
-  `never`. Newlines are preserved. Permissions are `media.read`, `notes.create`,
-  `lfm.xiffy.nl`, storage, `background_work: true`.
+  `Currently listening to {title} — {artist}`). `idle_text` defaults to two lines,
+  `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
+  and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
+  (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
+  (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Permissions are
+  `media.read`, `notes.create`, `lfm.xiffy.nl`, storage, `background_work: true`.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling
