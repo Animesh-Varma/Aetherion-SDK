@@ -180,6 +180,12 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert "http://" not in script and "https://" not in script
     assert "innerHTML" not in script
 
+    assert 'isPlural(counts.broken, "broken")' not in script
+    assert 'isPlural(day.brokenCount, "broken")' not in script
+    assert 'counts.broken + " broken"' in script
+    assert 'day.brokenCount + " broken"' in script
+    assert "brokens" not in script
+
     css = (PAGE_PATH.parent / "style.css").read_text(encoding="utf-8")
     assert ".stat-broken" in css
     assert ".status-broken" in css

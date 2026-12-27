@@ -128,7 +128,7 @@
     if (counts.broken > 0) {
       var broken = document.createElement("span");
       broken.className = "summary-broken";
-      broken.textContent = isPlural(counts.broken, "broken");
+      broken.textContent = counts.broken + " broken";
       cell.appendChild(broken);
     }
   }
@@ -245,7 +245,7 @@
           counts.passed + " live-verified"
         ];
         if (counts.broken > 0) {
-          parts.push(isPlural(counts.broken, "broken"));
+          parts.push(counts.broken + " broken");
         }
         parts.push(config.planned + " incoming / planned");
         parts.push(config.total + " in category");
@@ -329,7 +329,7 @@
       var badge = document.createElement("span");
       var broken = day.brokenCount > 0;
       badge.className = "history-badge " + (broken ? "history-badge-broken" : "history-badge-ok");
-      badge.textContent = broken ? isPlural(day.brokenCount, "broken") : "No breaks";
+      badge.textContent = broken ? day.brokenCount + " broken" : "No breaks";
       item.appendChild(badge);
 
       if (broken && day.brokenIndices.length > 0) {
