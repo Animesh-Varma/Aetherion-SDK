@@ -46,7 +46,7 @@ def test_check_plugins_validates_all_examples():
     assert by_id["euterpe"]["version"] == "0.0.1"
     assert by_id["euterpe"]["permissions"]["background_work"] is True
     assert by_id["euterpe"]["permissions"]["actions"] == [
-        "media.read", "notes.create",
+        "media.read", "notes.create", "notes.read",
     ]
     assert "idle_gif" in by_id["euterpe"]["settings"]
     assert "gif" in by_id["set_note"]["settings"]

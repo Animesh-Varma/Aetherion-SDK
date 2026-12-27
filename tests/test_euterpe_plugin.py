@@ -94,6 +94,122 @@ MUSIC = {
     "alacorn_session_id": "dummy-alacorn",
     "title": "Synthetic Track",
 }
+CLEAN_MUSIC = {key: value for key, value in MUSIC.items() if key != "title"}
+
+
+def music_match(music=None):
+    return {"music": music if music is not None else dict(MUSIC)}
+
+
+def test_euterpe_attach_music_default_calls_find_music_and_attaches_clean_payload():
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        if request["action"] == "notes.find_music":
+            return music_match(), "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "playing_text": "{title} — {artist}",
+            "style": "default",
+            "visibility": "Friends",
+            "comments_enabled": True,
+        },
+    )
+    assert result["ok"] is True
+    assert result["has_music"] is True
+    find = actions(transport, "notes.find_music")
+    assert len(find) == 1
+    assert find[0]["action_type"] == "READ"
+    assert find[0]["payload"] == {
+        "title": "Synthetic Track",
+        "artist": "Synthetic Artist",
+        "album": "Synthetic Album",
+    }
+    create = actions(transport, "notes.create")[0]
+    payload = create["payload"]
+    assert payload["music"] == CLEAN_MUSIC
+    assert "title" not in payload["music"]
+
+
+def test_euterpe_attach_music_disabled_skips_search_and_music():
+    def handler(request):
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml()}, "SUCCESS", None
+        if request["action"] == "notes.find_music":
+            raise AssertionError("attach_music=false must not search music")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "attach_music": False,
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    assert result["has_music"] is False
+    assert actions(transport, "notes.find_music") == []
+    assert actions(transport, "notes.create")[0]["payload"]["music"] is None
+
+
+def test_euterpe_attach_music_no_match_or_failure_falls_back_to_text_only():
+    for find_response in (
+        ({}, "SUCCESS", None),
+        ({}, "FAILED", "No matching song found on Instagram."),
+        ({"music": {"audio_asset_id": "missing-fields"}}, "SUCCESS", None),
+    ):
+        def handler(request, find_response=find_response):
+            if request["action"] == "net.get_text":
+                return {"text": feed_xml()}, "SUCCESS", None
+            if request["action"] == "notes.find_music":
+                return find_response
+            return {}, "SUCCESS", None
+
+        _reset_euterpe_state()
+        transport = ScriptedTransport(handler)
+        sdk = ATSDK(transport=transport)
+        result = euterpe.run(
+            sdk,
+            {
+                "username": "synthetic_user",
+                "playing_text": "{title} — {artist}",
+                "visibility": "Friends",
+            },
+        )
+        assert result["ok"] is True
+        assert result["has_music"] is False
+        assert len(actions(transport, "notes.find_music")) == 1
+        payload = actions(transport, "notes.create")[0]["payload"]
+        assert payload["text"] == "Synthetic Track — Synthetic Artist"
+        assert payload["music"] is None
+
+
+def test_euterpe_idle_never_calls_find_music_even_with_attach_music():
+    transport = ScriptedTransport(_idle_handler)
+    sdk = ATSDK(transport=transport)
+    result = euterpe.run(
+        sdk,
+        {
+            "username": "synthetic_user",
+            "idle_mode": "Text",
+            "idle_text": "Idle",
+            "attach_music": True,
+            "visibility": "Friends",
+        },
+    )
+    assert result["ok"] is True
+    assert result["has_music"] is False
+    assert actions(transport, "notes.find_music") == []
+    assert actions(transport, "notes.create")[0]["payload"]["music"] is None
 
 
 def test_euterpe_metadata_and_schema():
@@ -102,7 +218,7 @@ def test_euterpe_metadata_and_schema():
     assert euterpe.PLUGIN_VERSION == "0.0.1"
     assert euterpe.PLUGIN_AUTHOR == "Animesh Varma"
     assert euterpe.PLUGIN_PERMISSIONS == {
-        "actions": ["media.read", "notes.create"],
+        "actions": ["media.read", "notes.create", "notes.read"],
         "network_domains": ["lfm.xiffy.nl"],
         "storage": True,
         "secrets": [],
@@ -112,13 +228,17 @@ def test_euterpe_metadata_and_schema():
     schema = euterpe.build_ui().to_schema()
     settings = schema["settings"]
     assert set(settings) == {
-        "music_apps", "username", "playing_text", "poll_minutes", "style",
+        "music_apps", "username", "playing_text", "attach_music", "poll_minutes", "style",
         "idle_mode", "idle_text", "idle_gif", "lastfm_fallback", "visibility", "comments_enabled",
     }
     assert settings["music_apps"]["type"] == "app_picker"
     assert settings["music_apps"]["default"] == []
     assert settings["music_apps"]["persistent"] is True
-    assert "attach_music" not in settings
+    assert settings["attach_music"]["type"] == "bool"
+    assert settings["attach_music"]["default"] is True
+    assert settings["attach_music"]["persistent"] is True
+    assert "unintended" in settings["attach_music"]["description"].lower()
+    assert "turn this off" in settings["attach_music"]["description"].lower()
     assert settings["poll_minutes"]["options"] == ["1 min", "5 min", "10 min", "15 min", "30 min", "60 min"]
     assert settings["poll_minutes"]["default"] == "5 min"
     assert "fallback" in settings["poll_minutes"]["description"].lower()
@@ -161,7 +281,7 @@ def test_euterpe_metadata_and_schema():
     json.dumps(schema)
 
 
-def test_euterpe_fallback_track_without_music_attachment():
+def test_euterpe_fallback_track_without_music_match_keeps_style():
     def handler(request):
         if request["action"] == "net.get_text":
             return {"text": feed_xml()}, "SUCCESS", None
@@ -193,7 +313,7 @@ def test_euterpe_fallback_track_without_music_attachment():
     assert parsed.netloc == "lfm.xiffy.nl"
     assert parsed.path == "/synthetic_user"
     assert parsed.query.startswith("cb=")
-    assert actions(transport, "notes.find_music") == []
+    assert len(actions(transport, "notes.find_music")) == 1
     create = actions(transport, "notes.create")[0]
     assert create["action_type"] == "WRITE"
     payload = create["payload"]
@@ -224,7 +344,7 @@ def test_euterpe_track_falls_back_to_text_and_style_without_music():
     )
     assert result["ok"] is True
     assert result["has_music"] is False
-    assert actions(sdk.transport, "notes.find_music") == []
+    assert len(actions(sdk.transport, "notes.find_music")) == 1
     create = actions(sdk.transport, "notes.create")[0]
     payload = create["payload"]
     assert payload["text"] == "Synthetic Track — Synthetic Artist"
@@ -338,7 +458,7 @@ def test_euterpe_normal_color_works_with_text_gif_combo():
         "activation_type": "user_led_customization",
     }
     assert payload["music"] is None
-    assert actions(sdk.transport, "notes.find_music") == []
+    assert len(actions(sdk.transport, "notes.find_music")) == 1
 
     def idle_handler(request):
         if request["action"] == "net.get_text":
@@ -462,6 +582,8 @@ def test_euterpe_uses_selected_music_app_now_playing_without_feed_polling():
             }, "SUCCESS", None
         if request["action"] == "net.get_text":
             raise AssertionError("no feed poll while selected music app is playing")
+        if request["action"] == "notes.find_music":
+            return music_match(), "SUCCESS", None
         return {}, "SUCCESS", None
 
     transport = ScriptedTransport(handler)
@@ -477,13 +599,19 @@ def test_euterpe_uses_selected_music_app_now_playing_without_feed_polling():
     )
     assert result["ok"] is True
     assert result["playing"] is True
-    assert result["has_music"] is False
+    assert result["has_music"] is True
     assert actions(transport, "net.get_text") == []
-    assert actions(transport, "notes.find_music") == []
+    find = actions(transport, "notes.find_music")
+    assert len(find) == 1
+    assert find[0]["payload"] == {
+        "title": "Current Local Song",
+        "artist": "Local Artist",
+        "album": "Local Album",
+    }
     payload = actions(transport, "notes.create")[0]["payload"]
     assert payload["text"] == "Current Local Song — Local Artist"
     assert payload["color"]["activation_type"] == "user_led_customization"
-    assert payload["music"] is None
+    assert payload["music"] == CLEAN_MUSIC
 
 
 def test_euterpe_two_minute_idle_check_skips_lastfm_feed():

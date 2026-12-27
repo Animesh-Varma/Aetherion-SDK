@@ -17,9 +17,9 @@ SDK availability page: <https://animesh-varma.github.io/Aetherion-SDK/>
 Contact: <animesh_varma@protonmail.com>
 
 > **Status:** public v0.0.1 (Hedgehog) preview. Not production-ready. Use a test account and a
-> device you control. Plugins run in-process in the app's embedded Python runtime (Chaquopy)
-> under a **restricted Python sandbox** (AST validation + runtime allowlists). This is an
-> in-process restriction, not OS-process isolation.
+> device you control. **Accounts with 2FA are not currently supported.** Plugins run in-process
+> in the app's embedded Python runtime (Chaquopy) under a **restricted Python sandbox** (AST
+> validation + runtime allowlists). This is an in-process restriction, not OS-process isolation.
 
 Aetherion is an independent proof of concept, not affiliated with or endorsed by Meta Platforms,
 Inc. or Instagram. Use it in accordance with applicable terms and only with accounts and devices
@@ -188,19 +188,23 @@ listed in the [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub):
 - `profile_viewer.py` — **Profile Viewer**: open a profile you can view inside the app.
 - `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
   audience and comments. Note text supports newlines.
-- `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note without
-  attaching music to the Note. Local now-playing is limited to **user-selected music apps**
+- `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note, with
+  optional matched music. Local now-playing is limited to **user-selected music apps**
   (`music_apps` app picker; default none) and uses the device media session event-driven with
   no network wait. If no selected app is playing, the **on-by-default** username-only Last.fm
   fallback reads `lfm.xiffy.nl`: best-effort live now-playing row first (first item without
   `pubDate`), otherwise the latest scrobbled track; lookups are throttled (minimum 8 seconds
-  between requests). `playing_text` supports `{title}`, `{artist}` and `{album}` (default
-  `Currently listening to {title} — {artist}`). `idle_text` defaults to two lines,
-  `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
+  between requests). When a track is found, `attach_music` (default on) calls
+  `notes.find_music` and attaches the closest match to `notes.create(music=...)`; matching is
+  approximate and may attach an unintended or close match, so it can be disabled for text-only
+  Notes. Idle notes never attach music. `playing_text` supports `{title}`, `{artist}` and
+  `{album}` (default `Currently listening to {title} — {artist}`). `idle_text` defaults to two
+  lines, `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
   and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
   (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
   (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Permissions are
-  `media.read`, `notes.create`, `lfm.xiffy.nl`, storage, `background_work: true`.
+  `media.read`, `notes.create`, `notes.read` (music lookup), `lfm.xiffy.nl`, storage,
+  `background_work: true`.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling
