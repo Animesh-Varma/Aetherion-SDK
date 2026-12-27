@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Build public daily-verification reports from the Android harness JSON result."""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+LIVE_ITEMS = [
+    ("001", "Colour"),
+    ("002", "Music"),
+    ("003", "Visibility"),
+    ("004", "GIF"),
+    ("005", "Location"),
+    ("027", "Post Count"),
+]
+SCHEDULE = {"cron": "30 6 * * *", "utc": "06:30 UTC", "ist": "12:00 IST"}
+REPORT_LINK = "https://animesh-varma.github.io/Aetherion-SDK/"
+HISTORY_DAYS = 31
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def sanitize_detail(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return "verification failed"
+    text = re.sub(r"\s+", " ", raw).strip()
+    text = re.sub(
+        r"(?i)\b(password|passwd|secret|token|username|user|email|session|cookie|api_key|apikey)\s*[=:]\s*\S+",
+        r"\1=<redacted>",
+        text,
+    )
+    text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", text)
+    text = re.sub(r"\b\d{6,}\b", "<id>", text)
+    text = re.sub(r"\b[A-Za-z0-9_-]{24,}\b", "<redacted>", text)
+    return text[:200] or "verification failed"
+
+
+def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
+    if isinstance(raw, str) and raw.strip():
+        candidate = raw.strip()
+        try:
+            parsed = dt.datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return parsed.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    return now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    now = now or utc_now()
+    checked_at = normalize_checked_at(
+        raw.get("checked_at") if isinstance(raw, dict) else None, now
+    )
+    login_status = "failed"
+    login_detail: Optional[str] = None
+    raw_items: Dict[str, Dict[str, Any]] = {}
+    if isinstance(raw, dict):
+        raw_login = str(raw.get("login_status") or "").lower()
+        if raw_login in ("ok", "failed"):
+            login_status = raw_login
+        if isinstance(raw.get("login_detail"), str) and raw["login_detail"].strip():
+            login_detail = sanitize_detail(raw["login_detail"])
+        items = raw.get("items")
+        if isinstance(items, list):
+            for entry in items:
+                if not isinstance(entry, dict):
+                    continue
+                idx = str(entry.get("index") or "")
+                if idx in dict(LIVE_ITEMS):
+                    raw_items[idx] = entry
+
+    items_out: List[Dict[str, Any]] = []
+    if login_status != "ok":
+        reason = login_detail or "login failed"
+        if not reason.lower().startswith("login failed"):
+            reason = f"login failed: {reason}"
+        login_detail = sanitize_detail(reason)
+        for idx, name in LIVE_ITEMS:
+            items_out.append(
+                {"index": idx, "name": name, "status": "broken", "detail": login_detail}
+            )
+    else:
+        for idx, name in LIVE_ITEMS:
+            entry = raw_items.get(idx)
+            if not isinstance(entry, dict):
+                status, detail = "broken", "missing result from verification harness"
+            else:
+                raw_status = str(entry.get("status") or "").lower()
+                status = "passed" if raw_status == "passed" else "broken"
+                raw_detail = entry.get("detail")
+                detail = sanitize_detail(raw_detail) if raw_detail else (
+                    "verified and cleaned up" if status == "passed" else "verification failed"
+                )
+            items_out.append(
+                {"index": idx, "name": name, "status": status, "detail": detail}
+            )
+
+    broken = [item["index"] for item in items_out if item["status"] != "passed"]
+    return {
+        "schema": 1,
+        "date": checked_at[:10],
+        "checked_at": checked_at,
+        "schedule": dict(SCHEDULE),
+        "live_total": len(LIVE_ITEMS),
+        "broken_count": len(broken),
+        "broken_indices": broken,
+        "login": {"status": login_status, "detail": login_detail},
+        "items": items_out,
+    }
+
+
+def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
+    days: Dict[str, Dict[str, Any]] = {}
+    if path.is_file():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(existing, dict) and isinstance(existing.get("days"), list):
+                for day in existing["days"]:
+                    if not isinstance(day, dict):
+                        continue
+                    date = str(day.get("date") or "")
+                    if re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+                        days[date] = {
+                            "date": date,
+                            "broken_count": int(day.get("broken_count") or 0),
+                            "broken_indices": [
+                                str(x) for x in (day.get("broken_indices") or [])
+                            ],
+                        }
+        except Exception:
+            days = {}
+    days[latest["date"]] = {
+        "date": latest["date"],
+        "broken_count": latest["broken_count"],
+        "broken_indices": list(latest["broken_indices"]),
+    }
+    ordered = sorted(days.values(), key=lambda day: day["date"])[-HISTORY_DAYS:]
+    return {"schema": 1, "schedule": dict(SCHEDULE), "days": ordered}
+
+
+def render_markdown(latest: Dict[str, Any]) -> str:
+    checked = latest["checked_at"]
+    broken = latest["broken_count"]
+    summary = (
+        "All 6 live-verified items passed."
+        if broken == 0
+        else f"{broken} of 6 live-verified items broken."
+    )
+    login = latest["login"]
+    login_line = "Login: ok" if login["status"] == "ok" else f"Login: failed — {login['detail']}"
+    lines = [
+        f"# Daily verification — {latest['date']}",
+        "",
+        f"Checked at {checked} · schedule 06:30 UTC (12:00 IST)",
+        "",
+        f"**Summary:** {summary}",
+        "",
+        login_line,
+        "",
+        "| Item | Index | Status | Detail |",
+        "|---|---|---|---|",
+    ]
+    for item in latest["items"]:
+        status = "Passed" if item["status"] == "passed" else "Broken"
+        detail = str(item["detail"]).replace("|", "\\|")
+        lines.append(f"| {item['name']} | {item['index']} | {status} | {detail} |")
+    lines += [
+        "",
+        f"Report: [SDK availability]({REPORT_LINK})",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--result", type=Path, default=Path("verification-result.json"))
+    parser.add_argument("--reports", type=Path, default=Path("reports"))
+    parser.add_argument("--now", default="")
+    args = parser.parse_args()
+
+    now = utc_now()
+    if args.now:
+        try:
+            now = dt.datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+            if now.tzinfo is None:
+                now = now.replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            pass
+
+    raw = None
+    if args.result.is_file():
+        try:
+            raw = json.loads(args.result.read_text(encoding="utf-8"))
+        except Exception:
+            raw = None
+
+    latest = build_latest(raw, now)
+    history = update_history(args.reports / "history.json", latest)
+    markdown = render_markdown(latest)
+    args.reports.mkdir(parents=True, exist_ok=True)
+    (args.reports / "latest.json").write_text(
+        json.dumps(latest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (args.reports / "history.json").write_text(
+        json.dumps(history, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (args.reports / f"{latest['date']}.md").write_text(markdown, encoding="utf-8")
+
+    label = "all green" if latest["broken_count"] == 0 else f"{latest['broken_count']} broken"
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"date={latest['date']}\n")
+            out.write(f"broken_count={latest['broken_count']}\n")
+            out.write(f"login_status={latest['login']['status']}\n")
+            out.write(f"commit_label={label}\n")
+    print(f"wrote reports/latest.json, history.json, {latest['date']}.md ({label})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script src="theme.js"></script>
+  <script src="status.js" defer></script>
 </head>
 <body>
   <main class="page">
@@ -28,27 +29,32 @@
         </button>
       </div>
       <h1>SDK availability</h1>
-      <p class="lede">Protocol items covered by the Aetherion SDK. Every item is listed once; items live-verified on a test device are ticked, and all others are marked <strong>Incoming / planned</strong>.</p>
-      <p class="links"><a href="https://github.com/Animesh-Varma/Aetherion-SDK">GitHub repository</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a></p>
+      <p class="lede">Protocol items covered by the Aetherion SDK. Every item is listed once; items live-verified on a test device are ticked, and all others are marked <strong>Incoming / planned</strong>. The six live-verified items are re-checked daily on an Android emulator.</p>
+      <p class="last-checked" id="last-checked" data-state="pending" role="status" aria-live="polite"><span class="last-checked-dot" aria-hidden="true"></span><span id="last-checked-text">Last checked: awaiting daily report</span></p>
+      <p class="links"><a href="https://github.com/Animesh-Varma/Aetherion-SDK">GitHub repository</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/tree/master/reports">Daily reports</a></p>
     </header>
 
     <section aria-labelledby="summary-heading">
       <h2 id="summary-heading">Summary</h2>
       <div class="stats">
         <div class="stat stat-total">
-          <span class="stat-value">119</span>
+          <span class="stat-value" id="stat-total">119</span>
           <span class="stat-label">items in scope</span>
         </div>
         <div class="stat stat-verified">
-          <span class="stat-value">6</span>
-          <span class="stat-label">✓ Live-verified</span>
+          <span class="stat-value" id="stat-passed">6</span>
+          <span class="stat-label">✓ Live-verified passed</span>
         </div>
+        <button class="stat stat-broken" id="broken-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="history-panel">
+          <span class="stat-value" id="stat-broken">0</span>
+          <span class="stat-label">Broken live items <span class="stat-hint" aria-hidden="true">· View 31-day history</span></span>
+        </button>
         <div class="stat stat-incoming">
-          <span class="stat-value">113</span>
+          <span class="stat-value" id="stat-planned">113</span>
           <span class="stat-label">Incoming / planned</span>
         </div>
       </div>
-      <p class="legend"><strong>✓ Live-verified</strong> means the item was verified live on a test device. <strong>Incoming / planned</strong> means the item is listed but is not live-verified yet.</p>
+      <p class="legend"><strong>✓ Live-verified</strong> means the item was verified live on a test device and passed the latest daily check. <strong>Broken</strong> marks a live-verified item that failed its latest check (open the broken counter for the last 31 days). <strong>Incoming / planned</strong> means the item is listed but is not live-verified yet.</p>
       <div class="table-wrap">
         <table class="summary-table">
           <thead>
@@ -60,10 +66,10 @@
             </tr>
           </thead>
           <tbody>
-            <tr>
+            <tr data-summary-category="notes">
               <th scope="row"><a href="#cat-notes">Notes</a></th>
-              <td>5</td>
-              <td>0</td>
+              <td data-summary-verified="notes">5</td>
+              <td data-summary-planned="notes">0</td>
               <td>5</td>
             </tr>
             <tr>
@@ -90,10 +96,10 @@
               <td>2</td>
               <td>2</td>
             </tr>
-            <tr>
+            <tr data-summary-category="profile">
               <th scope="row"><a href="#cat-profile">Profile</a></th>
-              <td>1</td>
-              <td>9</td>
+              <td data-summary-verified="profile">1</td>
+              <td data-summary-planned="profile">9</td>
               <td>10</td>
             </tr>
             <tr>
@@ -154,8 +160,8 @@
           <tfoot>
             <tr>
               <th scope="row">All categories</th>
-              <td>6</td>
-              <td>113</td>
+              <td data-summary-verified="all">6</td>
+              <td data-summary-planned="all">113</td>
               <td>119</td>
             </tr>
           </tfoot>
@@ -189,7 +195,7 @@
       <section class="category" id="cat-notes" aria-labelledby="heading-notes">
         <div class="category-head">
           <h3 id="heading-notes">Notes</h3>
-          <p class="category-summary">5 live-verified · 0 incoming / planned · 5 in category</p>
+          <p class="category-summary" data-category-summary="notes">5 live-verified · 0 incoming / planned · 5 in category</p>
         </div>
         <ol class="item-list">
           <li class="item" data-status="verified" data-category="notes">
@@ -445,7 +451,7 @@
       <section class="category" id="cat-profile" aria-labelledby="heading-profile">
         <div class="category-head">
           <h3 id="heading-profile">Profile</h3>
-          <p class="category-summary">1 live-verified · 9 incoming / planned · 10 in category</p>
+          <p class="category-summary" data-category-summary="profile">1 live-verified · 9 incoming / planned · 10 in category</p>
         </div>
         <ol class="item-list">
           <li class="item" data-status="incoming" data-category="profile">
@@ -1260,9 +1266,24 @@
       </section>
     </section>
 
+    <div class="history-overlay" id="history-overlay" hidden>
+      <section class="history-panel" id="history-panel" role="dialog" aria-modal="true" aria-labelledby="history-title" aria-describedby="history-desc" tabindex="-1">
+        <div class="history-head">
+          <div>
+            <h2 id="history-title">Last 31 days</h2>
+            <p class="history-desc" id="history-desc">Daily checks of the six live-verified items.</p>
+          </div>
+          <button type="button" class="history-close" id="history-close" aria-label="Close history">×</button>
+        </div>
+        <div class="history-body" id="history-body">
+          <p class="history-empty">No daily reports yet. History will appear after the first check.</p>
+        </div>
+      </section>
+    </div>
+
     <footer class="footer">
       <p><a href="https://github.com/Animesh-Varma/Aetherion-SDK">Aetherion-SDK on GitHub</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a></p>
-      <p class="footer-note">Only live-verified items are ticked. Check the repository for the current state.</p>
+      <p class="footer-note">Only live-verified items are ticked. Daily results come from the scheduled Android emulator check at 06:30 UTC (12:00 IST); check the repository for the current state.</p>
     </footer>
   </main>
 </body>

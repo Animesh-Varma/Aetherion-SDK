@@ -1,0 +1,170 @@
+name: Daily availability verification
+
+on:
+  schedule:
+    # 06:30 UTC = 12:00 IST, daily.
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-availability-verification
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AETHERION_PYTHON: python3.14
+    steps:
+      - name: Check out SDK
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Check out Aetherion app
+        uses: actions/checkout@v4
+        with:
+          repository: Animesh-Varma/Aetherion-app
+          ref: master
+          path: aetherion-app
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages for the debug build
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Enable KVM for the Android emulator
+        run: |
+          sudo bash -c 'echo KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm" > /etc/udev/rules.d/99-kvm4all.rules'
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build debug app and instrumentation harness
+        working-directory: aetherion-app
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Run daily verification on emulator
+        id: emulator
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          AETHERION_TEST_USERNAME: ${{ secrets.AETHERION_TEST_USERNAME }}
+          AETHERION_TEST_PASSWORD: ${{ secrets.AETHERION_TEST_PASSWORD }}
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            cleanup() {
+              adb shell "run-as dev.animeshvarma.aetherion rm -f files/verification_credentials.json files/verification_result.json" >/dev/null 2>&1 || true
+              adb shell rm -f /data/local/tmp/aetherion_verify_creds.json >/dev/null 2>&1 || true
+              rm -f "$RUNNER_TEMP/verify_creds.json"
+            }
+            trap cleanup EXIT
+            cd "$GITHUB_WORKSPACE/aetherion-app"
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            python3 - <<'PY'
+            import json
+            import os
+            import pathlib
+            pathlib.Path(os.environ["RUNNER_TEMP"], "verify_creds.json").write_text(
+                json.dumps(
+                    {
+                        "username": os.environ["AETHERION_TEST_USERNAME"],
+                        "password": os.environ["AETHERION_TEST_PASSWORD"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            PY
+            chmod 600 "$RUNNER_TEMP/verify_creds.json"
+            adb push "$RUNNER_TEMP/verify_creds.json" /data/local/tmp/aetherion_verify_creds.json >/dev/null
+            rm -f "$RUNNER_TEMP/verify_creds.json"
+            adb shell chmod 644 /data/local/tmp/aetherion_verify_creds.json
+            adb shell "run-as dev.animeshvarma.aetherion mkdir -p files"
+            adb shell "run-as dev.animeshvarma.aetherion sh -c 'cat /data/local/tmp/aetherion_verify_creds.json > files/verification_credentials.json'"
+            adb shell rm -f /data/local/tmp/aetherion_verify_creds.json
+            adb shell "run-as dev.animeshvarma.aetherion rm -f files/verification_result.json" >/dev/null 2>&1 || true
+            adb shell am instrument -w -e class dev.animeshvarma.aetherion.verification.DailyVerificationTest dev.animeshvarma.aetherion.test/androidx.test.runner.AndroidJUnitRunner || true
+            adb exec-out run-as dev.animeshvarma.aetherion cat files/verification_result.json > "$GITHUB_WORKSPACE/verification-result.json" || true
+
+      - name: Build daily reports
+        id: report
+        if: always()
+        run: python3 .github/scripts/verification_report.py --result verification-result.json --reports reports
+
+      - name: Upload report artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-verification-report
+          path: |
+            reports/latest.json
+            reports/history.json
+            reports/*.md
+          if-no-files-found: warn
+
+      - name: Add report to job summary
+        if: always()
+        env:
+          REPORT_DATE: ${{ steps.report.outputs.date }}
+        run: |
+          if [ -n "$REPORT_DATE" ] && [ -f "reports/${REPORT_DATE}.md" ]; then
+            cat "reports/${REPORT_DATE}.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Commit reports to master
+        if: always()
+        env:
+          REPORT_DATE: ${{ steps.report.outputs.date }}
+          REPORT_LABEL: ${{ steps.report.outputs.commit_label }}
+        run: |
+          set -eu
+          if [ -z "${REPORT_DATE:-}" ] || [ -z "${REPORT_LABEL:-}" ]; then
+            echo "Report step did not produce outputs; skipping report commit." >&2
+            exit 1
+          fi
+          git config user.name "Sprocket"
+          git config user.email "354758574+sprocket-null@users.noreply.github.com"
+          git add reports/latest.json reports/history.json "reports/${REPORT_DATE}.md"
+          if git diff --cached --quiet; then
+            echo "Verification report unchanged."
+          else
+            git commit -m "chore(verification): daily check ${REPORT_DATE} — ${REPORT_LABEL}"
+            git pull --rebase origin master
+            git push origin HEAD:master
+          fi
+
+      - name: Send alert email when needed
+        if: always()
+        env:
+          AETHERION_NOTIFY_EMAIL: ${{ secrets.AETHERION_NOTIFY_EMAIL }}
+          AETHERION_ALERT_SENDER: ${{ secrets.AETHERION_ALERT_SENDER }}
+          GMAIL_CLIENT_ID: ${{ secrets.GMAIL_CLIENT_ID }}
+          GMAIL_CLIENT_SECRET: ${{ secrets.GMAIL_CLIENT_SECRET }}
+          GMAIL_REFRESH_TOKEN: ${{ secrets.GMAIL_REFRESH_TOKEN }}
+        run: python3 .github/scripts/send_alert.py --report reports/latest.json

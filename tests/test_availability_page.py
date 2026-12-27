@@ -132,13 +132,14 @@ def test_availability_page_lists_119_items_with_only_verified_ticked():
 def test_availability_page_uses_local_assets_and_current_wording():
     html = PAGE_PATH.read_text(encoding="utf-8")
     parser = parse_page()
-    assert [script.get("src") for script in parser.scripts] == ["theme.js"]
+    assert [script.get("src") for script in parser.scripts] == ["theme.js", "status.js"]
     stylesheets = [link.get("href") for link in parser.links if link.get("rel") == "stylesheet"]
     assert stylesheets == ["style.css"]
     icons = [link.get("href") for link in parser.links if link.get("rel") == "icon"]
     assert icons == ["logo.svg"]
     assert 'src="logo.svg"' in html
     assert (PAGE_PATH.parent / "logo.svg").is_file()
+    assert (PAGE_PATH.parent / "status.js").is_file()
     assert all("http://" not in script.get("src", "") and "https://" not in script.get("src", "")
                for script in parser.scripts)
     assert ("in " + "sdk") not in html.lower()
@@ -147,3 +148,41 @@ def test_availability_page_uses_local_assets_and_current_wording():
     assert "original 119" not in lowered
     assert "original scope" not in lowered
     assert "live-verified in v0.0.1" not in lowered
+
+
+def test_availability_page_has_dynamic_status_and_history_ui():
+    html = PAGE_PATH.read_text(encoding="utf-8")
+    assert 'id="last-checked"' in html
+    assert "Last checked: awaiting daily report" in html
+    assert 'id="stat-total"' in html
+    assert 'id="stat-passed"' in html
+    assert 'id="stat-broken"' in html
+    assert 'id="stat-planned"' in html
+    assert 'id="broken-trigger"' in html
+    assert 'aria-haspopup="dialog"' in html
+    assert 'aria-controls="history-panel"' in html
+    assert 'id="history-panel"' in html
+    assert 'role="dialog"' in html
+    assert 'aria-modal="true"' in html
+    assert 'id="history-overlay" hidden' in html
+    assert 'id="history-close"' in html
+    assert 'data-summary-verified="notes"' in html
+    assert 'data-summary-verified="profile"' in html
+    assert 'data-summary-verified="all"' in html
+    assert 'data-category-summary="notes"' in html
+    assert 'data-category-summary="profile"' in html
+
+    script = (PAGE_PATH.parent / "status.js").read_text(encoding="utf-8")
+    assert "reports/latest.json" in script
+    assert "reports/history.json" in script
+    assert "no-store" in script
+    assert "Data Fetching" not in script
+    assert "http://" not in script and "https://" not in script
+    assert "innerHTML" not in script
+
+    css = (PAGE_PATH.parent / "style.css").read_text(encoding="utf-8")
+    assert ".stat-broken" in css
+    assert ".status-broken" in css
+    assert ".last-checked" in css
+    assert ".history-panel" in css
+    assert "--broken" in css

@@ -13,7 +13,12 @@ Repositories:
   <https://github.com/Animesh-Varma/Aetherion-hub> ·
   <https://animesh-varma.github.io/Aetherion-hub/>
 
-SDK availability page: <https://animesh-varma.github.io/Aetherion-SDK/>
+SDK availability page: <https://animesh-varma.github.io/Aetherion-SDK/> — the six live-verified
+items are re-checked daily on an Android emulator by `.github/workflows/daily-verify.yml`; the
+sanitized results live in `reports/` (`latest.json`, `history.json` and a dated Markdown report).
+When an item breaks or login fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
+recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise Gmail uses
+the authenticated account).
 
 Contact: <animesh_varma@protonmail.com>
 
@@ -233,7 +238,9 @@ src/aetherion/
 └─ plugin_tools.py  check/compile plugin CLI
 examples/plugins/  example plugins and developer fixture
 tests/             pytest suite
-index.html, style.css, theme.js  static SDK availability page
+index.html, style.css, theme.js, status.js  static SDK availability page
+reports/           daily availability reports (latest, 31-day history, dated Markdown)
+.github/           daily verification workflow and report/alert scripts
 ```
 
 ## Limits

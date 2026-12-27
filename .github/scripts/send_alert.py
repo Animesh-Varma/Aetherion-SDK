@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Send a concise Gmail API alert when daily verification finds breakage or login failure."""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Any, Dict
+
+REPORT_LINK = "https://animesh-varma.github.io/Aetherion-SDK/"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
+
+
+def should_alert(latest: Dict[str, Any]) -> bool:
+    return bool(latest.get("broken_count", 0)) or latest.get("login", {}).get("status") != "ok"
+
+
+def build_subject(latest: Dict[str, Any]) -> str:
+    date = latest.get("date", "unknown-date")
+    broken = int(latest.get("broken_count") or 0)
+    if broken:
+        return f"[Aetherion] Daily verification — {broken} broken ({date})"
+    login = latest.get("login", {})
+    if login.get("status") != "ok":
+        return f"[Aetherion] Daily verification — login failed ({date})"
+    return f"[Aetherion] Daily verification — all green ({date})"
+
+
+def build_body(latest: Dict[str, Any]) -> str:
+    date = latest.get("date", "unknown-date")
+    checked_at = latest.get("checked_at", "")
+    lines = [
+        f"Daily Aetherion verification for {date} (checked at {checked_at}).",
+        "",
+    ]
+    login = latest.get("login", {})
+    if login.get("status") != "ok":
+        lines.append(f"Login failed: {login.get('detail') or 'unknown reason'}")
+        lines.append("All live-verified items are reported broken.")
+        lines.append("")
+    else:
+        lines.append("Login: ok")
+        lines.append("")
+    items = latest.get("items") or []
+    broken = [item for item in items if item.get("status") != "passed"]
+    if broken:
+        lines.append("Broken items:")
+        for item in broken:
+            lines.append(
+                f"- {item.get('index')} {item.get('name')} ({item.get('status', 'broken')}): "
+                f"{item.get('detail')}"
+            )
+        lines.append("")
+    else:
+        lines.append("All 6 live-verified items passed.")
+        lines.append("")
+    lines.append(f"Report: {REPORT_LINK}")
+    return "\n".join(lines)
+
+
+def build_mime(to_email: str, subject: str, body: str, sender: str = "") -> bytes:
+    message = EmailMessage()
+    message["To"] = to_email
+    message["Subject"] = subject
+    clean_sender = sender.strip()
+    if clean_sender:
+        message["From"] = clean_sender
+    message.set_content(body)
+    return message.as_bytes()
+
+
+def encode_gmail_message(mime: bytes) -> str:
+    return base64.urlsafe_b64encode(mime).decode("ascii")
+
+
+def refresh_access_token(client_id: str, client_secret: str, refresh_token: str) -> str:
+    data = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        TOKEN_URL,
+        data=data,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"gmail token HTTP {error.code}") from None
+    except Exception:
+        raise RuntimeError("gmail token request failed") from None
+    token = payload.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise RuntimeError("gmail token response missing access_token")
+    return token
+
+
+def send_gmail_message(access_token: str, raw_message: str) -> None:
+    data = json.dumps({"raw": raw_message}).encode("utf-8")
+    request = urllib.request.Request(
+        GMAIL_SEND_URL,
+        data=data,
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            if not 200 <= response.status < 300:
+                raise RuntimeError(f"gmail send HTTP {response.status}")
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f"gmail send HTTP {error.code}") from None
+    except RuntimeError:
+        raise
+    except Exception:
+        raise RuntimeError("gmail send request failed") from None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--report", type=Path, default=Path("reports/latest.json"))
+    args = parser.parse_args()
+    if not args.report.is_file():
+        print("no report to alert on")
+        return 0
+    latest = json.loads(args.report.read_text(encoding="utf-8"))
+    if not should_alert(latest):
+        print("verification all green; no alert sent")
+        return 0
+    recipient = os.environ.get("AETHERION_NOTIFY_EMAIL", "").strip()
+    client_id = os.environ.get("GMAIL_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GMAIL_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("GMAIL_REFRESH_TOKEN", "").strip()
+    if not all([recipient, client_id, client_secret, refresh_token]):
+        print("alert not sent: missing mail secrets")
+        return 2
+    sender = os.environ.get("AETHERION_ALERT_SENDER", "").strip()
+    token = refresh_access_token(client_id, client_secret, refresh_token)
+    mime = build_mime(recipient, build_subject(latest), build_body(latest), sender)
+    send_gmail_message(token, encode_gmail_message(mime))
+    print(f"alert sent for {latest.get('date')} ({latest.get('broken_count', 0)} broken)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
