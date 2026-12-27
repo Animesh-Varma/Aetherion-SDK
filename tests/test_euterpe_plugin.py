@@ -110,10 +110,16 @@ def test_euterpe_metadata_and_schema():
     assert settings["username"]["persistent"] is True
     assert "lfm.xiffy.nl" in settings["username"]["description"]
     assert settings["lastfm_fallback"]["default"] is False
+    assert settings["playing_text"]["default"] == "Currently listening to {title} — {artist}"
+    assert settings["playing_text"]["multiline"] is True
+    assert settings["idle_text"]["default"] == "Not listening to anything right now"
+    assert settings["idle_text"]["multiline"] is True
+    assert "Last listened at {last_listened_at}" in settings["idle_text"]["description"]
+    assert settings["idle_mode"]["label"] == "Idle"
     assert settings["idle_mode"]["options"] == [
         "Text", "GIF", "Text + GIF", "Text + theme", "GIF + theme", "Text + GIF + theme"
     ]
-    assert "no tracks" in settings["idle_mode"]["description"]
+    assert "nothing is playing" in settings["idle_mode"]["description"]
     assert settings["idle_gif"]["type"] == "gif_picker"
     assert settings["idle_gif"]["persistent"] is True
     assert "Text + GIF" in settings["idle_gif"]["description"]
@@ -414,7 +420,7 @@ def test_euterpe_auto_sync_skips_duplicate_state_and_updates_on_change():
     )
     assert idle["ok"] is True
     idle_payload = actions(idle_transport, "notes.create")[0]["payload"]
-    assert idle_payload["text"] == "Not listening right now"
+    assert idle_payload["text"] == "Not listening to anything right now"
     assert idle_payload["gif"] is None
 
 
@@ -668,7 +674,7 @@ def test_euterpe_auto_idle_gif_mode_without_gif_degrades_to_text():
     )
     assert result["ok"] is True
     payload = actions(transport, "notes.create")[0]["payload"]
-    assert payload["text"] == "Not listening right now"
+    assert payload["text"] == "Not listening to anything right now"
     assert payload["gif"] is None
     assert payload["color"] == "default"
 
@@ -1049,11 +1055,11 @@ def test_euterpe_lastfm_feed_pubdate_sets_last_listened_timestamp():
 def test_last_listened_wall_clock_formats_12h_and_24h_in_local_timezone():
     tz = timezone(timedelta(hours=5, minutes=30))
     cases = [
-        (datetime(2026, 12, 3, 16, 54, tzinfo=tz), "3 dec at 4:54 PM", "3 dec at 16:54"),
-        (datetime(2026, 12, 3, 4, 5, tzinfo=tz), "3 dec at 4:05 AM", "3 dec at 04:05"),
-        (datetime(2026, 1, 1, 0, 5, tzinfo=tz), "1 jan at 12:05 AM", "1 jan at 00:05"),
-        (datetime(2026, 12, 3, 12, 7, tzinfo=tz), "3 dec at 12:07 PM", "3 dec at 12:07"),
-        (datetime(2026, 9, 9, 23, 0, tzinfo=tz), "9 sep at 11:00 PM", "9 sep at 23:00"),
+        (datetime(2026, 12, 3, 16, 54, tzinfo=tz), "3 dec 4:54 PM", "3 dec 16:54"),
+        (datetime(2026, 12, 3, 4, 5, tzinfo=tz), "3 dec 4:05 AM", "3 dec 04:05"),
+        (datetime(2026, 1, 1, 0, 5, tzinfo=tz), "1 jan 12:05 AM", "1 jan 00:05"),
+        (datetime(2026, 12, 3, 12, 7, tzinfo=tz), "3 dec 12:07 PM", "3 dec 12:07"),
+        (datetime(2026, 9, 9, 23, 0, tzinfo=tz), "9 sep 11:00 PM", "9 sep 23:00"),
     ]
     for dt, expected12, expected24 in cases:
         ts_ms = int(dt.timestamp() * 1000)
@@ -1069,10 +1075,10 @@ def test_last_listened_wall_clock_formats_differs_by_timezone():
     instant = int(datetime(2026, 12, 3, 22, 30, tzinfo=timezone.utc).timestamp() * 1000)
     utc = timezone.utc
     plus2 = timezone(timedelta(hours=2))
-    assert euterpe._format_last_listened_at(instant, tz=utc) == "3 dec at 10:30 PM"
-    assert euterpe._format_last_listened_at_24(instant, tz=utc) == "3 dec at 22:30"
-    assert euterpe._format_last_listened_at(instant, tz=plus2) == "4 dec at 12:30 AM"
-    assert euterpe._format_last_listened_at_24(instant, tz=plus2) == "4 dec at 00:30"
+    assert euterpe._format_last_listened_at(instant, tz=utc) == "3 dec 10:30 PM"
+    assert euterpe._format_last_listened_at_24(instant, tz=utc) == "3 dec 22:30"
+    assert euterpe._format_last_listened_at(instant, tz=plus2) == "4 dec 12:30 AM"
+    assert euterpe._format_last_listened_at_24(instant, tz=plus2) == "4 dec 00:30"
 
 
 def test_idle_text_substitutes_wall_clock_variables_and_never_fallback():
@@ -1084,10 +1090,63 @@ def test_idle_text_substitutes_wall_clock_variables_and_never_fallback():
         ts_ms,
         now_ms,
         tz=tz,
-    ) == "Last heard 3 dec at 4:54 PM (3 dec at 16:54); 2 hours 15 mins / 135 mins"
+    ) == "Last heard 3 dec 4:54 PM (3 dec 16:54); 2 hours 15 mins / 135 mins"
     assert euterpe._format_idle_text(
         "Last heard {last_listened_at} / {last_listened_at_24} / {last_listened_hm} / {last_listened_mins}",
         None,
         now_ms,
         tz=tz,
     ) == "Last heard never / never / never / never"
+
+
+def test_format_text_and_idle_text_preserve_newlines_and_only_trim():
+    assert euterpe._format_text(
+        "  Line one {title}\nLine two — {artist}\n\n{album}  ",
+        {"title": "Song", "artist": "Artist", "album": "Album"},
+    ) == "Line one Song\nLine two — Artist\n\nAlbum"
+    assert euterpe._format_idle_text(
+        "  Not listening\nLast heard {last_listened_at}\n{last_listened_at_24}  ",
+        None,
+        0,
+    ) == "Not listening\nLast heard never\nnever"
+
+
+def test_euterpe_run_sends_newlines_in_playing_and_idle_text():
+    def playing_handler(request):
+        if request["action"] == "media.now_playing":
+            return {
+                "playing": True,
+                "media_access": True,
+                "track": {"title": "Synthetic Track", "artist": "Synthetic Artist", "album": ""},
+            }, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(playing_handler)
+    playing = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "playing_text": "  Now playing\n{title} — {artist}\n  ",
+            "attach_music": False,
+            "style": "default",
+            "visibility": "Friends",
+        },
+    )
+    assert playing["ok"] is True
+    assert actions(transport, "notes.create")[0]["payload"]["text"] == "Now playing\nSynthetic Track — Synthetic Artist"
+
+    def idle_handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "media_access": True, "track": None}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    idle_transport = ScriptedTransport(idle_handler)
+    idle = euterpe.run(
+        ATSDK(transport=idle_transport),
+        {
+            "idle_mode": "Text",
+            "idle_text": "  Not listening\nLast listened at {last_listened_at}\n  ",
+            "visibility": "Friends",
+        },
+    )
+    assert idle["ok"] is True
+    assert actions(idle_transport, "notes.create")[0]["payload"]["text"] == "Not listening\nLast listened at never"

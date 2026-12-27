@@ -169,3 +169,14 @@ def test_picker_fields_schema_defaults():
     assert settings["style"]["persistent"] is False
     assert settings["style"]["styles"][1]["background_hex"] == "#81fa8d"
     json.dumps(ui.to_schema())
+
+
+def test_string_field_multiline_flag_roundtrip():
+    plain = StringField("Name", "x")
+    multiline = StringField("Note", "", "Supports newlines.", multiline=True)
+    assert "multiline" not in plain.to_dict()
+    data = multiline.to_dict()
+    assert data["multiline"] is True
+    assert data["type"] == "string"
+    schema = UIBuilder("Plugin", "Desc", {"note": multiline}).to_schema()
+    assert schema["settings"]["note"]["multiline"] is True

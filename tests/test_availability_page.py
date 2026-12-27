@@ -139,3 +139,7 @@ def test_availability_page_uses_local_assets_and_current_wording():
                for script in parser.scripts)
     assert ("in " + "sdk") not in html.lower()
     assert ("upcoming " + "/ planned") not in html.lower()
+    lowered = html.lower()
+    assert "original 119" not in lowered
+    assert "original scope" not in lowered
+    assert "live-verified in v0.0.1" not in lowered

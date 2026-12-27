@@ -416,3 +416,37 @@ def test_set_note_reports_host_failure():
     assert result["action"] == "notes.create"
     assert result["error"] == "Instagram rate-limited the Notes request."
     assert len(actions(transport, "notes.create")) == 1
+
+
+def test_set_note_schema_multiline_and_newline_preservation():
+    from pathlib import Path
+    import importlib.util
+    from aetherion import AetherionSDK as ATSDK
+
+    path = Path(__file__).resolve().parents[1] / "examples" / "plugins" / "set_note.py"
+    spec = importlib.util.spec_from_file_location("aetherion_example_set_note", path)
+    set_note = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(set_note)
+    schema = set_note.build_ui().to_schema()
+    assert schema["settings"]["text"]["multiline"] is True
+
+    class Transport:
+        def __init__(self):
+            self.requests = []
+
+        def send(self, request):
+            self.requests.append(request)
+            return {"request_id": request.get("request_id"), "status": "SUCCESS", "data": {}, "error_message": None}
+
+    transport = Transport()
+    result = set_note.run(
+        ATSDK(transport=transport),
+        {
+            "text": "  First line\nSecond line  ",
+            "visibility": "Friends",
+            "comments_enabled": True,
+        },
+    )
+    assert result["ok"] is True
+    creates = [request for request in transport.requests if request["action"] == "notes.create"]
+    assert creates[0]["payload"]["text"] == "First line\nSecond line"
