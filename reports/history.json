@@ -8,10 +8,12 @@
   "days": [
     {
       "date": "2026-12-28",
-      "check_status": "error",
-      "broken_count": 0,
-      "broken_indices": [],
-      "detail": "login failed"
+      "check_status": "ok",
+      "broken_count": 1,
+      "broken_indices": [
+        "005"
+      ],
+      "detail": null
     }
   ]
 }
