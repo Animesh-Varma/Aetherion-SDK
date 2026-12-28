@@ -8,10 +8,10 @@
   "days": [
     {
       "date": "2026-12-28",
-      "check_status": "ok",
+      "check_status": "error",
       "broken_count": 0,
       "broken_indices": [],
-      "detail": null
+      "detail": "device check failed: device check failed: root helper daemon unavailable"
     }
   ]
 }
