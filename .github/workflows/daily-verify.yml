@@ -89,48 +89,7 @@ jobs:
           profile: pixel_5
           emulator-boot-timeout: 1800
           disable-animations: true
-          script: |
-            set -euo pipefail
-            cleanup() {
-              adb shell "run-as dev.animeshvarma.aetherion rm -f files/verification_credentials.json files/verification_result.json" >/dev/null 2>&1 || true
-              adb shell rm -f /data/local/tmp/aetherion_verify_creds.json >/dev/null 2>&1 || true
-              rm -f "$RUNNER_TEMP/verify_creds.json"
-            }
-            trap cleanup EXIT
-            cd "$GITHUB_WORKSPACE/aetherion-app"
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            python3 - <<'PY'
-            import json
-            import os
-            import pathlib
-            pathlib.Path(os.environ["RUNNER_TEMP"], "verify_creds.json").write_text(
-                json.dumps(
-                    {
-                        "username": os.environ["AETHERION_TEST_USERNAME"],
-                        "password": os.environ["AETHERION_TEST_PASSWORD"],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            PY
-            chmod 600 "$RUNNER_TEMP/verify_creds.json"
-            adb push "$RUNNER_TEMP/verify_creds.json" /data/local/tmp/aetherion_verify_creds.json >/dev/null
-            rm -f "$RUNNER_TEMP/verify_creds.json"
-            adb shell chmod 644 /data/local/tmp/aetherion_verify_creds.json
-            adb shell "run-as dev.animeshvarma.aetherion mkdir -p files"
-            adb shell "run-as dev.animeshvarma.aetherion sh -c 'cat /data/local/tmp/aetherion_verify_creds.json > files/verification_credentials.json'"
-            adb shell rm -f /data/local/tmp/aetherion_verify_creds.json
-            adb shell "run-as dev.animeshvarma.aetherion rm -f files/verification_result.json" >/dev/null 2>&1 || true
-            INSTRUMENT_STATUS=0
-            adb shell am instrument -w -e class dev.animeshvarma.aetherion.verification.DailyVerificationTest dev.animeshvarma.aetherion.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/instrumentation.log" 2>&1 || INSTRUMENT_STATUS=$?
-            cat "$RUNNER_TEMP/instrumentation.log"
-            adb exec-out run-as dev.animeshvarma.aetherion cat files/verification_result.json > "$GITHUB_WORKSPACE/verification-result.json" || true
-            if [ "$INSTRUMENT_STATUS" -ne 0 ] || [ ! -s "$GITHUB_WORKSPACE/verification-result.json" ]; then
-              echo "Verification harness failed or produced no result (exit $INSTRUMENT_STATUS)." >&2
-              exit 1
-            fi
-
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/run_emulator_step.sh"
       - name: Build daily reports
         id: report
         if: steps.emulator.outcome == 'success'

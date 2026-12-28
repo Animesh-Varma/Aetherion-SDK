@@ -33,6 +33,21 @@ def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
     }
 
 
+def test_emulator_workflow_uses_single_line_script_and_checks_shell_syntax():
+    workflow = (ROOT / ".github" / "workflows" / "daily-verify.yml").read_text(encoding="utf-8")
+    assert 'script: bash "$GITHUB_WORKSPACE/.github/scripts/run_emulator_step.sh"' in workflow
+    assert "script: |" not in workflow
+    script = ROOT / ".github" / "scripts" / "run_emulator_step.sh"
+    assert script.is_file()
+    proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    content = script.read_text(encoding="utf-8")
+    assert "AETHERION_TEST_USERNAME" in content
+    assert 'chmod 600 "$CREDS_FILE"' in content
+    assert 'rm -f "$REMOTE_TMP"' in content
+    assert 'RESULT_FILE' in content
+
+
 def test_build_latest_all_passed_and_schedule_fields():
     latest = report.build_latest(raw_all_passed())
     assert latest["date"] == "2026-12-28"
