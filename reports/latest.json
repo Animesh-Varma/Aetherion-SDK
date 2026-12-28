@@ -1,57 +1,57 @@
 {
   "schema": 2,
   "date": "2026-12-28",
-  "checked_at": "2026-12-28T17:05:10Z",
+  "checked_at": "2026-12-28T17:21:14Z",
   "schedule": {
     "cron": "30 6 * * *",
     "utc": "06:30 UTC",
     "ist": "12:00 IST"
   },
-  "check_status": "error",
-  "check_detail": "device check failed: device check failed: root helper daemon unavailable",
+  "check_status": "ok",
+  "check_detail": null,
   "live_total": 6,
   "broken_count": 0,
   "broken_indices": [],
   "login": {
-    "status": "failed",
-    "detail": "device check failed: device check failed: root helper daemon unavailable"
+    "status": "ok",
+    "detail": null
   },
   "items": [
     {
       "index": "001",
       "name": "Colour",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "002",
       "name": "Music",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "003",
       "name": "Visibility",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "004",
       "name": "GIF",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "005",
       "name": "Location",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "027",
       "name": "Post Count",
-      "status": "not_checked",
-      "detail": "device check failed: device check failed: root helper daemon unavailable"
+      "status": "passed",
+      "detail": "profile fetched; numeric media count verified"
     }
   ]
 }
