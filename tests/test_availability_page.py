@@ -195,6 +195,11 @@ def test_availability_page_has_dynamic_status_and_history_ui():
 
     css = (PAGE_PATH.parent / "style.css").read_text(encoding="utf-8")
     assert ".stat-broken" in css
+    assert '.stat-broken[data-state="broken"]' in css
+    assert 'data-state="clear"' in html
+    assert "setBrokenState" in script
+    assert "re-checked daily on a real Android test device" in html
+    assert "scheduled Android emulator check" not in html
     assert ".status-broken" in css
     assert ".status-not-checked" in css
     assert ".check-warning" in css

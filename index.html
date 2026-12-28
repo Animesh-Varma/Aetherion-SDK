@@ -29,7 +29,7 @@
         </button>
       </div>
       <h1>SDK availability</h1>
-      <p class="lede">Protocol items covered by the Aetherion SDK. Every item is listed once; items live-verified on a test device are ticked, and all others are marked <strong>Incoming / planned</strong>. The six live-verified items are re-checked daily on an Android emulator.</p>
+      <p class="lede">Protocol items covered by the Aetherion SDK. Every item is listed once; items live-verified on a test device are ticked, and all others are marked <strong>Incoming / planned</strong>. The six live-verified items are re-checked daily on a real Android test device.</p>
       <p class="last-checked" id="last-checked" data-state="pending" role="status" aria-live="polite"><span class="last-checked-dot" aria-hidden="true"></span><span id="last-checked-text">Last checked: awaiting daily report</span></p>
       <p class="check-warning" id="check-warning" role="alert" hidden></p>
       <p class="links"><a href="https://github.com/Animesh-Varma/Aetherion-SDK">GitHub repository</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/tree/master/reports">Daily reports</a></p>
@@ -46,7 +46,7 @@
           <span class="stat-value" id="stat-passed">6</span>
           <span class="stat-label">✓ Live-verified passed</span>
         </div>
-        <button class="stat stat-broken" id="broken-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="history-panel">
+        <button class="stat stat-broken" id="broken-trigger" type="button" data-state="clear" aria-haspopup="dialog" aria-expanded="false" aria-controls="history-panel">
           <span class="stat-value" id="stat-broken">0</span>
           <span class="stat-label">Broken live items <span class="stat-hint" aria-hidden="true">· View 31-day history</span></span>
         </button>
@@ -1284,7 +1284,7 @@
 
     <footer class="footer">
       <p><a href="https://github.com/Animesh-Varma/Aetherion-SDK">Aetherion-SDK on GitHub</a><span class="sep" aria-hidden="true">·</span><a href="https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/README.md">README</a></p>
-      <p class="footer-note">Only live-verified items are ticked. Daily results come from the scheduled Android emulator check at 06:30 UTC (12:00 IST); check the repository for the current state.</p>
+      <p class="footer-note">Only live-verified items are ticked. Daily results come from the scheduled Android test-device check at 06:30 UTC (12:00 IST); check the repository for the current state.</p>
     </footer>
   </main>
 </body>

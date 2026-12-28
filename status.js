@@ -186,6 +186,13 @@
     });
   }
 
+  function setBrokenState(broken) {
+    var trigger = byId("broken-trigger");
+    if (trigger) {
+      trigger.setAttribute("data-state", broken > 0 ? "broken" : "clear");
+    }
+  }
+
   function updatePill(latest, passed, broken) {
     var pill = byId("last-checked");
     var label = byId("last-checked-text");
@@ -235,6 +242,7 @@
     setText("stat-passed", "—");
     setText("stat-broken", "0");
     setText("stat-planned", PLANNED_ITEMS);
+    setBrokenState(0);
 
     var trigger = byId("broken-trigger");
     if (trigger) {
@@ -285,6 +293,7 @@
     }
     if (label) label.textContent = "Last checked: awaiting daily report";
     setWarning(null);
+    setBrokenState(0);
     var trigger = byId("broken-trigger");
     if (trigger) {
       trigger.setAttribute(
@@ -311,6 +320,7 @@
     setText("stat-passed", overall.passed);
     setText("stat-broken", overall.broken);
     setText("stat-planned", PLANNED_ITEMS);
+    setBrokenState(overall.broken);
 
     var trigger = byId("broken-trigger");
     if (trigger) {

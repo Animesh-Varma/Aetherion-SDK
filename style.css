@@ -381,7 +381,7 @@ button.stat {
 }
 
 button.stat:hover {
-  border-color: var(--broken);
+  border-color: var(--line-strong);
 }
 
 .stat-value {
@@ -401,18 +401,32 @@ button.stat:hover {
 .stat-incoming .stat-value { color: var(--incoming); }
 
 .stat-broken {
-  background: var(--broken-bg);
-  border-color: var(--broken-border);
+  background: var(--surface);
+  border-color: var(--line);
 }
 
-.stat-broken .stat-value { color: var(--broken); }
+.stat-broken .stat-value { color: var(--text-soft); }
 
 .stat-hint {
   display: block;
   margin-top: 2px;
   font-size: 11px;
-  color: var(--broken);
+  color: var(--muted);
   opacity: 0.9;
+}
+
+.stat-broken[data-state="broken"] {
+  background: var(--broken-bg);
+  border-color: var(--broken-border);
+}
+
+.stat-broken[data-state="broken"] .stat-value,
+.stat-broken[data-state="broken"] .stat-hint {
+  color: var(--broken);
+}
+
+button.stat-broken[data-state="broken"]:hover {
+  border-color: var(--broken);
 }
 
 .legend {
@@ -867,7 +881,41 @@ button.stat:hover {
   }
 }
 
+@media (max-width: 560px) {
+  .summary-table {
+    min-width: 0;
+    font-size: 12.5px;
+  }
+
+  .summary-table th,
+  .summary-table td {
+    padding: 9px 7px;
+  }
+
+  .summary-table thead th {
+    font-size: 10.5px;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    white-space: normal;
+  }
+
+  .summary-table tbody th {
+    white-space: normal;
+  }
+}
+
 @media (max-width: 440px) {
+  .last-checked {
+    border-radius: 14px;
+    font-size: 11.5px;
+  }
+
+  .history-overlay {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 330px) {
   .stats {
     grid-template-columns: 1fr;
   }
@@ -885,10 +933,6 @@ button.stat:hover {
 
   .stat-hint {
     text-align: right;
-  }
-
-  .history-overlay {
-    padding: 12px;
   }
 }
 
