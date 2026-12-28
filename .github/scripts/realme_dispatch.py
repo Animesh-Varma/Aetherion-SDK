@@ -101,6 +101,12 @@ def _decode_result(container: Dict[str, Any], completed_at: str) -> Optional[Dic
     if not isinstance(result, dict):
         return None
     if result.get("check_status") == "error":
+        if (
+            isinstance(result.get("checked_at"), str)
+            and result.get("login_status") in ("ok", "failed")
+            and isinstance(result.get("items"), list)
+        ):
+            return result
         detail = _sanitize_detail(result.get("detail") or result.get("check_detail"))
         return {
             "schema": 1,
