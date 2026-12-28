@@ -51,7 +51,7 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-33;google_apis;x86_64" >/dev/null
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
@@ -77,19 +77,12 @@ jobs:
 
       - name: Run daily verification on emulator
         id: emulator
-        uses: reactivecircus/android-emulator-runner@v2
         env:
           AETHERION_TEST_USERNAME: ${{ secrets.AETHERION_TEST_USERNAME }}
           AETHERION_TEST_PASSWORD: ${{ secrets.AETHERION_TEST_PASSWORD }}
           ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 33
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          emulator-boot-timeout: 1800
-          disable-animations: true
-          script: bash "$GITHUB_WORKSPACE/.github/scripts/run_emulator_step.sh"
+        run: bash .github/scripts/run_emulator_step.sh
+
       - name: Build daily reports
         id: report
         if: steps.emulator.outcome == 'success'

@@ -33,19 +33,27 @@ def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
     }
 
 
-def test_emulator_workflow_uses_single_line_script_and_checks_shell_syntax():
+def test_emulator_workflow_runs_self_contained_script_with_valid_shell():
     workflow = (ROOT / ".github" / "workflows" / "daily-verify.yml").read_text(encoding="utf-8")
-    assert 'script: bash "$GITHUB_WORKSPACE/.github/scripts/run_emulator_step.sh"' in workflow
-    assert "script: |" not in workflow
+    assert "run: bash .github/scripts/run_emulator_step.sh" in workflow
+    assert "reactivecircus/android-emulator-runner" not in workflow
+    assert "disable-animations" not in workflow
+    assert "system-images;android-33;google_apis;x86_64" in workflow
     script = ROOT / ".github" / "scripts" / "run_emulator_step.sh"
     assert script.is_file()
     proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
     content = script.read_text(encoding="utf-8")
+    assert "AETHERION_I_WANT_MY_TCG" not in content
+    assert "ANDROID_I_WANT_MY_TCG" in content
+    assert "sys.boot_completed" in content
+    assert "pm path android" in content
     assert "AETHERION_TEST_USERNAME" in content
     assert 'chmod 600 "$CREDS_FILE"' in content
     assert 'rm -f "$REMOTE_TMP"' in content
     assert 'RESULT_FILE' in content
+    assert "steps.emulator.outcome == 'success'" in workflow
+    assert "steps.report.outcome == 'success'" in workflow
 
 
 def test_build_latest_all_passed_and_schedule_fields():
