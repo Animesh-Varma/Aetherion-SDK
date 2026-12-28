@@ -1,6 +1,8 @@
 import base64
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,12 +65,46 @@ def test_login_failure_marks_all_items_broken_with_sanitized_reason():
     assert all("login failed" in item["detail"] for item in latest["items"])
 
 
-def test_missing_raw_result_is_reported_as_all_broken():
-    latest = report.build_latest(None, now=report.dt.datetime(2026, 12, 29, 6, 30, tzinfo=report.dt.timezone.utc))
-    assert latest["date"] == "2026-12-29"
-    assert latest["login"]["status"] == "failed"
-    assert latest["broken_count"] == 6
-    assert latest["items"][0]["detail"] == "login failed"
+def test_missing_or_invalid_result_fails_without_writing_reports(tmp_path):
+    import pytest
+
+    for invalid in (
+        None,
+        {},
+        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "ok"},
+        {"checked_at": "not-a-date", "login_status": "ok", "items": []},
+        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "maybe", "items": []},
+    ):
+        with pytest.raises(ValueError):
+            report.build_latest(invalid)
+
+    script = ROOT / ".github" / "scripts" / "verification_report.py"
+    reports_dir = tmp_path / "reports"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--result",
+            str(tmp_path / "missing.json"),
+            "--reports",
+            str(reports_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "no report written" in proc.stderr
+    assert not reports_dir.exists() or not list(reports_dir.iterdir())
+
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(script), "--result", str(bad), "--reports", str(reports_dir)],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert not reports_dir.exists() or not list(reports_dir.iterdir())
 
 
 def test_partial_result_maps_failed_and_missing_items():
@@ -155,7 +191,7 @@ def test_alert_policy_subject_body_and_gmail_encoding():
     assert "@gmail.com" not in (ROOT / ".github" / "scripts" / "send_alert.py").read_text(encoding="utf-8")
     encoded = alert.encode_gmail_message(mime)
     assert case_insensitive_b64_check(encoded, mime)
-    login_failed = report.build_latest({"checked_at": "2026-12-28T06:30:00Z", "login_status": "failed", "login_detail": "login failed: invalid credentials"})
+    login_failed = report.build_latest({"checked_at": "2026-12-28T06:30:00Z", "login_status": "failed", "login_detail": "login failed: invalid credentials", "items": []})
     assert alert.should_alert(login_failed) is True
     assert "login failed" in alert.build_body(login_failed).lower()
 

@@ -7,6 +7,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -55,27 +56,34 @@ def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
 
 
 def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise ValueError("verification result is missing or not a JSON object")
+    raw_checked = raw.get("checked_at")
+    if not isinstance(raw_checked, str) or not raw_checked.strip():
+        raise ValueError("verification result has no checked_at timestamp")
+    try:
+        dt.datetime.fromisoformat(raw_checked.strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("verification result has an invalid checked_at timestamp") from None
     now = now or utc_now()
-    checked_at = normalize_checked_at(
-        raw.get("checked_at") if isinstance(raw, dict) else None, now
-    )
-    login_status = "failed"
+    checked_at = normalize_checked_at(raw_checked, now)
+    raw_login = raw.get("login_status")
+    if raw_login not in ("ok", "failed"):
+        raise ValueError("verification result has an invalid login_status")
+    login_status = str(raw_login)
     login_detail: Optional[str] = None
+    if isinstance(raw.get("login_detail"), str) and raw["login_detail"].strip():
+        login_detail = sanitize_detail(raw["login_detail"])
     raw_items: Dict[str, Dict[str, Any]] = {}
-    if isinstance(raw, dict):
-        raw_login = str(raw.get("login_status") or "").lower()
-        if raw_login in ("ok", "failed"):
-            login_status = raw_login
-        if isinstance(raw.get("login_detail"), str) and raw["login_detail"].strip():
-            login_detail = sanitize_detail(raw["login_detail"])
-        items = raw.get("items")
-        if isinstance(items, list):
-            for entry in items:
-                if not isinstance(entry, dict):
-                    continue
-                idx = str(entry.get("index") or "")
-                if idx in dict(LIVE_ITEMS):
-                    raw_items[idx] = entry
+    items = raw.get("items")
+    if not isinstance(items, list):
+        raise ValueError("verification result has no items list")
+    for entry in items:
+        if not isinstance(entry, dict):
+            continue
+        idx = str(entry.get("index") or "")
+        if idx in dict(LIVE_ITEMS):
+            raw_items[idx] = entry
 
     items_out: List[Dict[str, Any]] = []
     if login_status != "ok":
@@ -203,7 +211,11 @@ def main() -> int:
         except Exception:
             raw = None
 
-    latest = build_latest(raw, now)
+    try:
+        latest = build_latest(raw, now)
+    except ValueError as error:
+        print(f"no report written: {error}", file=sys.stderr)
+        return 2
     history = update_history(args.reports / "history.json", latest)
     markdown = render_markdown(latest)
     args.reports.mkdir(parents=True, exist_ok=True)

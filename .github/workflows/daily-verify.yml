@@ -77,7 +77,6 @@ jobs:
 
       - name: Run daily verification on emulator
         id: emulator
-        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         env:
           AETHERION_TEST_USERNAME: ${{ secrets.AETHERION_TEST_USERNAME }}
@@ -123,16 +122,22 @@ jobs:
             adb shell "run-as dev.animeshvarma.aetherion sh -c 'cat /data/local/tmp/aetherion_verify_creds.json > files/verification_credentials.json'"
             adb shell rm -f /data/local/tmp/aetherion_verify_creds.json
             adb shell "run-as dev.animeshvarma.aetherion rm -f files/verification_result.json" >/dev/null 2>&1 || true
-            adb shell am instrument -w -e class dev.animeshvarma.aetherion.verification.DailyVerificationTest dev.animeshvarma.aetherion.test/androidx.test.runner.AndroidJUnitRunner || true
+            INSTRUMENT_STATUS=0
+            adb shell am instrument -w -e class dev.animeshvarma.aetherion.verification.DailyVerificationTest dev.animeshvarma.aetherion.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/instrumentation.log" 2>&1 || INSTRUMENT_STATUS=$?
+            cat "$RUNNER_TEMP/instrumentation.log"
             adb exec-out run-as dev.animeshvarma.aetherion cat files/verification_result.json > "$GITHUB_WORKSPACE/verification-result.json" || true
+            if [ "$INSTRUMENT_STATUS" -ne 0 ] || [ ! -s "$GITHUB_WORKSPACE/verification-result.json" ]; then
+              echo "Verification harness failed or produced no result (exit $INSTRUMENT_STATUS)." >&2
+              exit 1
+            fi
 
       - name: Build daily reports
         id: report
-        if: always() && !cancelled()
+        if: steps.emulator.outcome == 'success'
         run: python3 .github/scripts/verification_report.py --result verification-result.json --reports reports
 
       - name: Upload report artifacts
-        if: always() && !cancelled()
+        if: steps.report.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: daily-verification-report
@@ -143,7 +148,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Add report to job summary
-        if: always() && !cancelled()
+        if: steps.report.outcome == 'success'
         env:
           REPORT_DATE: ${{ steps.report.outputs.date }}
         run: |
@@ -152,7 +157,7 @@ jobs:
           fi
 
       - name: Commit reports to master
-        if: always() && !cancelled()
+        if: steps.report.outcome == 'success'
         env:
           REPORT_DATE: ${{ steps.report.outputs.date }}
           REPORT_LABEL: ${{ steps.report.outputs.commit_label }}
@@ -174,7 +179,7 @@ jobs:
           fi
 
       - name: Send alert email when needed
-        if: always() && !cancelled()
+        if: steps.report.outcome == 'success'
         env:
           AETHERION_NOTIFY_EMAIL: ${{ secrets.AETHERION_NOTIFY_EMAIL }}
           AETHERION_ALERT_SENDER: ${{ secrets.AETHERION_ALERT_SENDER }}

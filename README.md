@@ -18,7 +18,8 @@ items are re-checked daily on an Android emulator by `.github/workflows/daily-ve
 sanitized results live in `reports/` (`latest.json`, `history.json` and a dated Markdown report).
 When an item breaks or login fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
 recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise Gmail uses
-the authenticated account).
+the authenticated account). A missing or invalid harness result fails the workflow without
+writing, committing, or emailing a report.
 
 Contact: <animesh_varma@protonmail.com>
 
