@@ -1,9 +1,12 @@
 import base64
+import gzip
 import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +36,27 @@ def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
     }
 
 
+def error_result(detail="device check failed: checker instrumentation timed out"):
+    return {
+        "schema": 1,
+        "checked_at": "2026-12-28T19:00:00Z",
+        "login_status": "unknown",
+        "check_status": "error",
+        "check_detail": detail,
+        "items": [],
+    }
+
+
+def login_failure_result(detail="login failed: invalid credentials"):
+    return {
+        "schema": 1,
+        "checked_at": "2026-12-28T19:00:00Z",
+        "login_status": "failed",
+        "login_detail": detail,
+        "items": [],
+    }
+
+
 def test_realme_workflow_dispatches_and_gates_reports_on_success():
     workflow = (ROOT / ".github" / "workflows" / "daily-verify.yml").read_text(encoding="utf-8")
     assert "python3 .github/scripts/realme_dispatch.py --output verification-result.json" in workflow
@@ -44,6 +68,7 @@ def test_realme_workflow_dispatches_and_gates_reports_on_success():
     assert "android-emulator" not in workflow
     assert "continue-on-error" not in workflow
     assert "if: always()" not in workflow
+    assert "GMAIL_REFRESH_TOKEN" in workflow
     assert not (ROOT / ".github" / "scripts" / "run_emulator_step.sh").exists()
     script = ROOT / ".github" / "scripts" / "realme_dispatch.py"
     assert script.is_file()
@@ -67,96 +92,32 @@ def test_build_latest_all_passed_and_schedule_fields():
     assert all(item["status"] == "passed" for item in latest["items"])
 
 
-def test_login_failure_marks_check_error_and_never_breaks_items():
-    raw = {
-        "schema": 1,
-        "checked_at": "2026-12-28T06:30:17Z",
-        "login_status": "failed",
-        "login_detail": "login failed: invalid credentials token=abc123 user test@example.com 987654321",
-        "items": [],
-    }
-    latest = report.build_latest(raw)
-    assert latest["check_status"] == "error"
-    assert latest["login"]["status"] == "failed"
-    assert len(latest["items"]) == 6
-    assert latest["broken_count"] == 0
-    assert latest["broken_indices"] == []
-    assert all(item["status"] == "not_checked" for item in latest["items"])
-    assert not any(item["status"] == "broken" for item in latest["items"])
-    detail = latest["login"]["detail"]
-    assert latest["check_detail"] == detail
-    assert "abc123" not in detail and "test@example.com" not in detail and "987654321" not in detail
-    assert all(item["detail"] == detail for item in latest["items"])
+@pytest.mark.parametrize(
+    "raw,needle",
+    [
+        (login_failure_result("login failed: invalid credentials token=abc123 user test@example.com 987654321"), "sign-in"),
+        (login_failure_result("login failed (HTTP 200)"), "sign-in"),
+        (error_result("device network unavailable during verification"), "check error"),
+        ({**raw_all_passed(), "check_status": "error", "check_detail": "helper timeout"}, "check error"),
+        ({**raw_all_passed(), "items": raw_all_passed()["items"][:-1]}, "missing item"),
+        ({**raw_all_passed(), "items": raw_all_passed()["items"] + [raw_all_passed()["items"][0]]}, "duplicate"),
+        ({**raw_all_passed(), "items": [{**raw_all_passed()["items"][0], "status": "not_checked"}] + raw_all_passed()["items"][1:]}, "invalid status"),
+    ],
+)
+def test_non_publishable_results_are_rejected_by_report(raw, needle):
+    with pytest.raises(ValueError) as exc:
+        report.build_latest(raw)
+    assert needle in str(exc.value)
+    if "token=abc123" in json.dumps(raw):
+        assert "abc123" not in str(exc.value)
+        assert "test@example.com" not in str(exc.value)
 
 
-def test_challenge_html_login_failure_is_check_error_not_item_breakage():
-    raw = {
-        "checked_at": "2026-12-28T06:30:17Z",
-        "login_status": "failed",
-        "login_detail": "login failed (HTTP 200)",
-        "items": [{"index": "001", "status": "broken", "detail": "login failed"}],
-    }
-    latest = report.build_latest(raw)
-    assert latest["check_status"] == "error"
-    assert latest["check_detail"] == "login failed (HTTP 200)"
-    assert latest["broken_count"] == 0
-    assert latest["broken_indices"] == []
-    assert all(item["status"] == "not_checked" for item in latest["items"])
-    md = report.render_markdown(latest)
-    assert "Check failed" in md and "Not checked" in md
-    assert "6 of 6 live-verified items broken" not in md
-
-
-def test_device_network_check_error_keeps_login_ok_and_not_checked():
-    raw = {
-        "schema": 1,
-        "checked_at": "2026-12-28T10:50:00Z",
-        "login_status": "ok",
-        "login_detail": None,
-        "check_status": "error",
-        "check_detail": "device network unavailable during verification",
-        "items": [{"index": "001", "name": "Colour", "status": "broken", "detail": "create failed: network_error"}],
-    }
-    latest = report.build_latest(raw)
-    assert latest["check_status"] == "error"
-    assert latest["check_detail"] == "device network unavailable during verification"
-    assert latest["login"]["status"] == "ok"
-    assert latest["broken_count"] == 0
-    assert latest["broken_indices"] == []
-    assert all(item["status"] == "not_checked" for item in latest["items"])
-    assert alert.should_alert(latest) is True
-    assert "login ok" not in alert.build_body(latest).lower()
-    body = alert.build_body(latest)
-    assert "Sign-in/check failed: device network unavailable during verification" in body
-    assert "no item breakage is implied" in body
-    assert "Broken items:" not in body
-
-
-def test_missing_or_invalid_result_fails_without_writing_reports(tmp_path):
-    import pytest
-
-    for invalid in (
-        None,
-        {},
-        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "ok"},
-        {"checked_at": "not-a-date", "login_status": "ok", "items": []},
-        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "maybe", "items": []},
-        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "ok", "check_status": "weird", "items": []},
-    ):
-        with pytest.raises(ValueError):
-            report.build_latest(invalid)
-
+def test_missing_or_invalid_result_cli_writes_nothing(tmp_path):
     script = ROOT / ".github" / "scripts" / "verification_report.py"
     reports_dir = tmp_path / "reports"
     proc = subprocess.run(
-        [
-            sys.executable,
-            str(script),
-            "--result",
-            str(tmp_path / "missing.json"),
-            "--reports",
-            str(reports_dir),
-        ],
+        [sys.executable, str(script), "--result", str(tmp_path / "missing.json"), "--reports", str(reports_dir)],
         capture_output=True,
         text=True,
     )
@@ -175,21 +136,58 @@ def test_missing_or_invalid_result_fails_without_writing_reports(tmp_path):
     assert not reports_dir.exists() or not list(reports_dir.iterdir())
 
 
-def test_partial_result_maps_failed_and_missing_items():
+def test_failed_check_cli_preserves_last_good_reports(tmp_path):
+    reports_dir = tmp_path / "reports"
+    reports_dir.mkdir()
+    existing = {
+        "latest.json": json.dumps(report.build_latest(raw_all_passed()), indent=2),
+        "history.json": json.dumps(
+            report.update_history(tmp_path / "history.json", report.build_latest(raw_all_passed())),
+            indent=2,
+        ),
+        "2026-12-28.md": "# Good report\n",
+    }
+    for name, content in existing.items():
+        (reports_dir / name).write_text(content, encoding="utf-8")
+    before = {p.name: p.read_bytes() for p in reports_dir.iterdir()}
+    for failing in (login_failure_result("login failed (HTTP 200)"), error_result("credit staging failed")):
+        result = tmp_path / "verification-result.json"
+        result.write_text(json.dumps(failing), encoding="utf-8")
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / ".github" / "scripts" / "verification_report.py"),
+                "--result",
+                str(result),
+                "--reports",
+                str(reports_dir),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode != 0
+        assert "no report written" in proc.stderr
+        assert {p.name: p.read_bytes() for p in reports_dir.iterdir()} == before
+
+
+def test_real_broken_items_are_published_and_sanitized():
     raw = raw_all_passed()
     raw["items"][0]["status"] = "broken"
     raw["items"][0]["detail"] = "read-back failed: field mismatch password=secret"
-    raw["items"] = raw["items"][:-1]
     latest = report.build_latest(raw)
     assert latest["check_status"] == "ok"
-    assert latest["check_detail"] is None
-    assert latest["broken_count"] == 2
-    assert latest["broken_indices"] == ["001", "027"]
+    assert latest["login"]["status"] == "ok"
+    assert latest["broken_count"] == 1
+    assert latest["broken_indices"] == ["001"]
     assert "secret" not in latest["items"][0]["detail"]
-    assert "missing result" in latest["items"][5]["detail"]
+    md = report.render_markdown(latest)
+    assert "1 of 6 live-verified items broken" in md
+    assert "| Colour | 001 | Broken |" in md
+    assert "password=secret" not in md.lower()
+    assert "secret" not in md.lower()
 
 
-def test_history_preserves_31_days_and_replaces_same_date(tmp_path):
+def test_history_preserves_31_days_and_replaces_same_date_without_duplicates(tmp_path):
     path = tmp_path / "history.json"
     first = report.build_latest(raw_all_passed("2026-12-28T06:30:00Z"))
     history = report.update_history(path, first)
@@ -212,54 +210,21 @@ def test_history_preserves_31_days_and_replaces_same_date(tmp_path):
     assert len(history["days"]) == 31
     dates = [entry["date"] for entry in history["days"]]
     assert dates == sorted(dates)
-    # Same-day replacement updates broken state instead of duplicating.
-    broken_raw = raw_all_passed("2026-12-28T06:30:00Z")
+    # Same-day re-run replaces the entry instead of duplicating.
+    broken_raw = raw_all_passed("2026-12-28T18:00:00Z")
     broken_raw["items"][0]["status"] = "broken"
     broken = report.build_latest(broken_raw)
     history = report.update_history(path, broken)
     assert len(history["days"]) == 31
-    entry = [day for day in history["days"] if day["date"] == "2026-12-28"][0]
-    assert entry["broken_count"] == 1
-    assert entry["broken_indices"] == ["001"]
-
-
-def test_check_error_history_entry_has_no_false_red_count(tmp_path):
-    path = tmp_path / "history.json"
-    good = report.build_latest(raw_all_passed("2026-12-27T06:30:00Z"))
-    path.write_text(json.dumps(report.update_history(path, good)), encoding="utf-8")
-    failed = report.build_latest(
-        {
-            "checked_at": "2026-12-28T06:30:00Z",
-            "login_status": "failed",
-            "login_detail": "login failed (HTTP 200)",
-            "items": [],
-        }
-    )
-    history = report.update_history(path, failed)
-    assert len(history["days"]) == 2
-    error_day = [day for day in history["days"] if day["date"] == "2026-12-28"][0]
-    assert error_day["check_status"] == "error"
-    assert error_day["broken_count"] == 0
-    assert error_day["broken_indices"] == []
-    assert "login failed" in error_day["detail"]
-    ok_day = [day for day in history["days"] if day["date"] == "2026-12-27"][0]
-    assert ok_day["check_status"] == "ok"
-    assert ok_day["broken_count"] == 0
-
-
-def test_markdown_report_is_human_readable_and_clean():
-    raw = raw_all_passed()
-    raw["items"][1]["status"] = "broken"
-    raw["items"][1]["detail"] = "music picker returned no result"
-    latest = report.build_latest(raw)
-    md = report.render_markdown(latest)
-    assert md.startswith("# Daily verification — 2026-12-28")
-    assert "schedule 06:30 UTC (12:00 IST)" in md
-    assert "**Summary:** 1 of 6 live-verified items broken." in md
-    assert "| Music | 002 | Broken | music picker returned no result |" in md
-    assert "Login: ok" in md
-    assert "https://animesh-varma.github.io/Aetherion-SDK/" in md
-    assert "password" not in md.lower()
+    matching = [day for day in history["days"] if day["date"] == "2026-12-28"]
+    assert len(matching) == 1
+    assert matching[0]["broken_count"] == 1
+    assert matching[0]["broken_indices"] == ["001"]
+    # A later same-day green re-run cleanly replaces the earlier broken entry.
+    green = report.build_latest(raw_all_passed("2026-12-28T19:00:00Z"))
+    history = report.update_history(path, green)
+    matching = [day for day in history["days"] if day["date"] == "2026-12-28"]
+    assert len(matching) == 1 and matching[0]["broken_count"] == 0
 
 
 def test_alert_policy_subject_body_and_gmail_encoding():
@@ -291,24 +256,18 @@ def test_alert_policy_subject_body_and_gmail_encoding():
     assert "@gmail.com" not in (ROOT / ".github" / "scripts" / "send_alert.py").read_text(encoding="utf-8")
     encoded = alert.encode_gmail_message(mime)
     assert case_insensitive_b64_check(encoded, mime)
-    login_failed = report.build_latest(
-        {
-            "checked_at": "2026-12-28T06:30:00Z",
-            "login_status": "failed",
-            "login_detail": "login failed (HTTP 200)",
-            "items": [],
-        }
+
+    subject = alert.build_check_failure_subject("2026-12-28")
+    assert subject == "[Aetherion] Daily check failed — reports preserved (2026-12-28)"
+    failure_body = alert.build_check_failure_body(
+        "2026-12-28", "device check failed: checker instrumentation timed out", 3, "2026-12-28T19:00:00Z"
     )
-    assert alert.should_alert(login_failed) is True
-    assert alert.build_subject(login_failed) == (
-        "[Aetherion] Daily check failed — sign-in failed (2026-12-28)"
-    )
-    login_body = alert.build_body(login_failed)
-    assert "Sign-in/check failed: login failed (HTTP 200)" in login_body
-    assert "were not checked; no item breakage is implied" in login_body
-    assert "6 items broken" not in login_body
-    assert "Broken items:" not in login_body
-    assert "https://animesh-varma.github.io/Aetherion-SDK/" in login_body
+    assert "did not publish a new report" in failure_body
+    assert "checker instrumentation timed out" in failure_body
+    assert "Dispatch attempts: 3" in failure_body
+    assert "left unchanged" in failure_body
+    assert "No item breakage is implied" in failure_body
+    assert "https://animesh-varma.github.io/Aetherion-SDK/" in failure_body
 
 
 def case_insensitive_b64_check(encoded, original):
@@ -324,13 +283,11 @@ def test_realme_dispatch_success_and_gzip_result():
     dispatch = load_dispatch()
     published = []
     response_result = raw_all_passed("2026-12-28T06:30:00Z")
-    calls = {"polls": 0}
 
     def publish(base, topic, payload):
         published.append((topic, payload))
 
     def poll(base, topic, since):
-        calls["polls"] += 1
         payload = published[-1][1]
         message = {
             "request_id": payload["request_id"],
@@ -355,9 +312,7 @@ def test_realme_dispatch_success_and_gzip_result():
     assert out["result"]["login_status"] == "ok"
     assert len(published) == 1 and published[0][1]["attempt"] == 1
 
-    # gzip-encoded results are decoded
     payload = published[-1][1]
-    import base64, gzip
     gz = base64.b64encode(gzip.compress(json.dumps(response_result).encode())).decode()
     compressed_event = {
         "event": "message",
@@ -418,7 +373,46 @@ def test_realme_dispatch_retries_three_times_and_alerts_when_unreachable():
     assert "https://animesh-varma.github.io/Aetherion-SDK/" in body
 
 
-def test_realme_dispatch_error_response_becomes_check_error_result():
+def test_realme_dispatch_retries_device_error_then_succeeds():
+    dispatch = load_dispatch()
+    published = []
+
+    def publish(base, topic, payload):
+        published.append(payload)
+
+    def poll(base, topic, since):
+        payload = published[-1]
+        if payload["attempt"] == 1:
+            result = error_result("device check failed: credential staging failed")
+        else:
+            result = raw_all_passed("2026-12-28T19:05:00Z")
+        return [
+            {
+                "event": "message",
+                "id": "m" + str(payload["attempt"]),
+                "message": json.dumps(
+                    {
+                        "request_id": payload["request_id"],
+                        "attempt": payload["attempt"],
+                        "device": "realme7",
+                        "completed_at": "2026-12-28T19:05:00Z",
+                        "result": result,
+                    }
+                ),
+            }
+        ]
+
+    out = dispatch.dispatch(
+        "req-topic", "resp-topic", publish_fn=publish, poll_fn=poll,
+        now_fn=lambda: 1000.0, sleep_fn=lambda _: None, attempt_timeout=10, poll_interval=0
+    )
+    assert out is not None and out["attempt"] == 2
+    assert [p["attempt"] for p in published] == [1, 2]
+    assert len({p["request_id"] for p in published}) == 2
+    assert dispatch.classify_result(out["result"]) == dispatch.PUBLISHABLE
+
+
+def test_realme_dispatch_device_errors_exhaust_and_stay_unpublishable():
     dispatch = load_dispatch()
     published = []
     result = dispatch.dispatch(
@@ -428,14 +422,14 @@ def test_realme_dispatch_error_response_becomes_check_error_result():
         poll_fn=lambda base, topic, since: [
             {
                 "event": "message",
-                "id": "err1",
+                "id": "err" + str(len(published)),
                 "message": json.dumps(
                     {
                         "request_id": published[-1]["request_id"],
-                        "attempt": 1,
+                        "attempt": published[-1]["attempt"],
                         "device": "realme7",
-                        "completed_at": "2026-12-28T06:31:00Z",
-                        "result": {"check_status": "error", "detail": "checker timed out"},
+                        "completed_at": "2026-12-28T19:00:00Z",
+                        "result": error_result("device check failed: checker instrumentation timed out"),
                     }
                 ),
             }
@@ -444,23 +438,25 @@ def test_realme_dispatch_error_response_becomes_check_error_result():
         sleep_fn=lambda _: None,
         attempt_timeout=5,
     )
+    assert [p["attempt"] for p in published] == [1, 2, 3]
+    assert len({p["request_id"] for p in published}) == 3
     assert result is not None
-    raw = result["result"]
-    assert raw["login_status"] == "failed"
-    assert "device check failed: checker timed out" in raw["login_detail"]
-    latest = report.build_latest(raw)
-    assert latest["check_status"] == "error"
-    assert latest["check_detail"] == "device check failed: checker timed out"
-    assert latest["broken_count"] == 0
-    assert all(item["status"] == "not_checked" for item in latest["items"])
+    assert dispatch.classify_result(result["result"]) == dispatch.DEVICE_TRANSIENT
+    assert "instrumentation timed out" in dispatch.failure_detail(result["result"])
+    with pytest.raises(ValueError):
+        report.build_latest(result["result"])
+    body = alert.build_check_failure_body(
+        "2026-12-28", dispatch.failure_detail(result["result"]), 3, result["result"].get("checked_at", "")
+    )
+    assert "left unchanged" in body and "instrumentation timed out" in body
 
 
-def test_helper_check_error_result_preserved_through_dispatch_and_report():
+def test_helper_device_network_error_is_retried_not_published():
     dispatch = load_dispatch()
     published = []
     helper_result = {
         "schema": 1,
-        "checked_at": "2026-12-28T10:50:00Z",
+        "checked_at": "2026-12-28T19:00:00Z",
         "login_status": "ok",
         "check_status": "error",
         "check_detail": "device network unavailable during verification",
@@ -481,13 +477,13 @@ def test_helper_check_error_result_preserved_through_dispatch_and_report():
         poll_fn=lambda base, topic, since: [
             {
                 "event": "message",
-                "id": "err2",
+                "id": "e" + str(len(published)),
                 "message": json.dumps(
                     {
                         "request_id": published[-1]["request_id"],
-                        "attempt": 1,
+                        "attempt": published[-1]["attempt"],
                         "device": "realme7",
-                        "completed_at": "2026-12-28T10:50:00Z",
+                        "completed_at": "2026-12-28T19:00:00Z",
                         "result": helper_result,
                     }
                 ),
@@ -497,33 +493,244 @@ def test_helper_check_error_result_preserved_through_dispatch_and_report():
         sleep_fn=lambda _: None,
         attempt_timeout=5,
     )
-    assert result is not None
-    assert result["result"]["check_status"] == "error"
-    latest = report.build_latest(result["result"])
-    assert latest["check_status"] == "error"
-    assert latest["check_detail"] == "device network unavailable during verification"
-    assert latest["broken_count"] == 0
-    assert latest["broken_indices"] == []
-    assert all(item["status"] == "not_checked" for item in latest["items"])
-    assert alert.should_alert(latest) is True
-    assert "no item breakage is implied" in alert.build_body(latest)
+    assert len(published) == 3
+    assert dispatch.classify_result(result["result"]) == dispatch.DEVICE_TRANSIENT
+    with pytest.raises(ValueError):
+        report.build_latest(result["result"])
 
 
-def test_realme_dispatch_ignores_mismatched_or_invalid_responses():
+def test_realme_dispatch_retries_malformed_items_and_never_publishes():
     dispatch = load_dispatch()
-    assert dispatch.parse_response({"event": "open"}, "id", 1) is None
-    assert dispatch.parse_response({"event": "message", "message": "not-json"}, "id", 1) is None
-    base = {
-        "request_id": "other",
+    published = []
+    malformed = {
+        "schema": 1,
+        "checked_at": "2026-12-28T19:15:00Z",
+        "login_status": "ok",
+        "login_detail": None,
+        "items": [],
+    }
+    result = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=lambda base, topic, payload: published.append(payload),
+        poll_fn=lambda base, topic, since: [
+            {
+                "event": "message",
+                "id": "bad" + str(len(published)),
+                "message": json.dumps(
+                    {
+                        "request_id": published[-1]["request_id"],
+                        "attempt": published[-1]["attempt"],
+                        "device": "realme7",
+                        "completed_at": "2026-12-28T19:15:00Z",
+                        "result": malformed,
+                    }
+                ),
+            }
+        ],
+        now_fn=lambda: 1000.0,
+        sleep_fn=lambda _: None,
+        attempt_timeout=5,
+    )
+    assert [p["attempt"] for p in published] == [1, 2, 3]
+    assert dispatch.classify_result(result["result"]) == dispatch.MALFORMED
+    assert "missing item 001" in dispatch.failure_detail(result["result"])
+    with pytest.raises(ValueError):
+        report.build_latest(result["result"])
+
+
+def test_realme_dispatch_login_transient_retries_once_then_succeeds():
+    dispatch = load_dispatch()
+    published = []
+
+    def publish(base, topic, payload):
+        published.append(payload)
+
+    def poll(base, topic, since):
+        payload = published[-1]
+        if payload["attempt"] == 1:
+            result = login_failure_result("login failed: network unavailable")
+        else:
+            result = raw_all_passed("2026-12-28T19:10:00Z")
+        return [
+            {
+                "event": "message",
+                "id": "l" + str(payload["attempt"]),
+                "message": json.dumps(
+                    {
+                        "request_id": payload["request_id"],
+                        "attempt": payload["attempt"],
+                        "device": "realme7",
+                        "completed_at": "2026-12-28T19:10:00Z",
+                        "result": result,
+                    }
+                ),
+            }
+        ]
+
+    out = dispatch.dispatch(
+        "req-topic", "resp-topic", publish_fn=publish, poll_fn=poll,
+        now_fn=lambda: 1000.0, sleep_fn=lambda _: None, attempt_timeout=10, poll_interval=0
+    )
+    assert out is not None and out["attempt"] == 2
+    assert [p["attempt"] for p in published] == [1, 2]
+
+
+def test_realme_dispatch_login_transient_budget_and_permanent_login_no_retry():
+    dispatch = load_dispatch()
+
+    def run(result):
+        published = []
+
+        def poll(base, topic, since):
+            return [
+                {
+                    "event": "message",
+                    "id": "l" + str(len(published)),
+                    "message": json.dumps(
+                        {
+                            "request_id": published[-1]["request_id"],
+                            "attempt": published[-1]["attempt"],
+                            "device": "realme7",
+                            "completed_at": "2026-12-28T19:10:00Z",
+                            "result": result,
+                        }
+                    ),
+                }
+            ]
+
+        out = dispatch.dispatch(
+            "req-topic",
+            "resp-topic",
+            publish_fn=lambda base, topic, payload: published.append(payload),
+            poll_fn=poll,
+            now_fn=lambda: 1000.0,
+            sleep_fn=lambda _: None,
+            attempt_timeout=10,
+            poll_interval=0,
+        )
+        return out, published
+
+    transient_out, transient_pubs = run(login_failure_result("login failed (HTTP 503)"))
+    assert [p["attempt"] for p in transient_pubs] == [1, 2]
+    assert dispatch.classify_result(transient_out["result"]) == dispatch.LOGIN_TRANSIENT
+
+    for permanent in (
+        "login failed: invalid credentials",
+        "login failed: login challenge required",
+        "login failed: login consent required",
+        "login failed: rate limited",
+        "login failed: 2FA is not supported",
+    ):
+        out, pubs = run(login_failure_result(permanent))
+        assert [p["attempt"] for p in pubs] == [1], permanent
+        assert dispatch.classify_result(out["result"]) == dispatch.LOGIN_PERMANENT
+
+
+def test_realme_dispatch_ignores_mismatched_stale_malformed_and_replayed_responses():
+    dispatch = load_dispatch()
+    good_result = raw_all_passed("2026-12-28T19:20:00Z")
+    published = []
+    events = []
+
+    def publish(base, topic, payload):
+        published.append(payload)
+        req = payload["request_id"]
+        good = {
+            "request_id": req,
+            "attempt": payload["attempt"],
+            "device": "realme7",
+            "completed_at": "2026-12-28T19:20:00Z",
+            "result": good_result,
+        }
+        bad = dict(good)
+        bad["request_id"] = "wrong-id"
+        stale = dict(good)
+        stale["attempt"] = 9
+        wrong_device = dict(good)
+        wrong_device["device"] = "emulator"
+        events[:] = [
+            {"event": "open"},
+            {"event": "message", "id": "z1", "message": "not-json"},
+            {"event": "message", "id": "z2", "message": json.dumps(bad)},
+            {"event": "message", "id": "z3", "message": json.dumps(stale)},
+            {"event": "message", "id": "z4", "message": json.dumps(wrong_device)},
+            {"event": "message", "id": "z5", "message": json.dumps({**good, "result_gzip_b64": "not-base64"})},
+            {"event": "message", "id": "z6", "message": json.dumps(good)},
+            # Duplicate/replayed event after good must not create another result.
+            {"event": "message", "id": "z7", "message": json.dumps(good)},
+        ]
+
+    def poll(base, topic, since):
+        return events
+
+    out = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=publish,
+        poll_fn=poll,
+        now_fn=lambda: 1000.0,
+        sleep_fn=lambda _: None,
+        attempt_timeout=10,
+        poll_interval=0,
+    )
+    assert out is not None and out["attempt"] == 1
+    assert dispatch.classify_result(out["result"]) == dispatch.PUBLISHABLE
+    assert len(published) == 1
+
+
+def test_main_failure_sends_alert_and_writes_no_result(tmp_path, monkeypatch):
+    dispatch_mod = load_dispatch()
+    alert_calls = []
+    failure = {
+        "request_id": "req-x",
+        "attempt": 2,
+        "device": "realme7",
+        "completed_at": "2026-12-28T19:00:00Z",
+        "result": error_result("device check failed: checker instrumentation timed out"),
+    }
+    monkeypatch.setattr(dispatch_mod, "dispatch", lambda **kwargs: failure)
+    monkeypatch.setattr(
+        dispatch_mod,
+        "send_check_failure_alert",
+        lambda detail, **kwargs: alert_calls.append((detail, kwargs)) or True,
+    )
+    out = tmp_path / "verification-result.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["realme_dispatch.py", "--req-topic", "req", "--resp-topic", "resp", "--output", str(out)],
+    )
+    rc = dispatch_mod.main()
+    assert rc == 3
+    assert not out.exists()
+    assert len(alert_calls) == 1
+    assert "instrumentation timed out" in alert_calls[0][0]
+    assert alert_calls[0][1]["attempts"] == 2
+
+
+def test_main_publishable_result_writes_output_without_failure_alert(tmp_path, monkeypatch):
+    dispatch_mod = load_dispatch()
+    alert_calls = []
+    success = {
+        "request_id": "req-ok",
         "attempt": 1,
         "device": "realme7",
-        "completed_at": "2026-12-28T06:30:00Z",
-        "result": {"checked_at": "x", "login_status": "ok", "items": []},
+        "completed_at": "2026-12-28T19:00:00Z",
+        "result": raw_all_passed("2026-12-28T19:00:00Z"),
     }
-    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
-    base["request_id"] = "id"
-    base["device"] = "emulator"
-    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
-    base["device"] = "realme7"
-    base["result"] = {"unexpected": True}
-    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
+    monkeypatch.setattr(dispatch_mod, "dispatch", lambda **kwargs: success)
+    monkeypatch.setattr(
+        dispatch_mod,
+        "send_check_failure_alert",
+        lambda *a, **k: alert_calls.append((a, k)) or True,
+    )
+    out = tmp_path / "verification-result.json"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["realme_dispatch.py", "--req-topic", "req", "--resp-topic", "resp", "--output", str(out)],
+    )
+    assert dispatch_mod.main() == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["login_status"] == "ok"
+    assert alert_calls == []

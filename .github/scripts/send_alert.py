@@ -152,6 +152,70 @@ def build_unreachable_body(date: str, attempts: int, timeout_minutes: int) -> st
     )
 
 
+def build_check_failure_subject(date: str) -> str:
+    return f"[Aetherion] Daily check failed — reports preserved ({date})"
+
+
+def build_check_failure_body(
+    date: str,
+    detail: str,
+    attempts: int = 1,
+    checked_at: str = "",
+) -> str:
+    lines = [
+        f"Daily Aetherion verification for {date} did not publish a new report.",
+        f"Reason: {detail}",
+        f"Dispatch attempts: {attempts}",
+    ]
+    if checked_at:
+        lines.append(f"Last attempt at: {checked_at}")
+    lines += [
+        "",
+        "The SDK availability reports and page were left unchanged; the last known good report remains live.",
+        "No item breakage is implied by this check failure.",
+        "",
+        f"Report: {REPORT_LINK}",
+    ]
+    return "\n".join(lines)
+
+
+def _mail_config():
+    recipient = os.environ.get("AETHERION_NOTIFY_EMAIL", "").strip()
+    client_id = os.environ.get("GMAIL_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GMAIL_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("GMAIL_REFRESH_TOKEN", "").strip()
+    if not all([recipient, client_id, client_secret, refresh_token]):
+        return None
+    return recipient, client_id, client_secret, refresh_token
+
+
+def send_check_failure_alert(
+    detail: str,
+    attempts: int = 1,
+    date: str = "",
+    checked_at: str = "",
+) -> bool:
+    import datetime as dt
+
+    day = date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    config = _mail_config()
+    if config is None:
+        print("check failure alert not sent: missing mail secrets")
+        return False
+    recipient, client_id, client_secret, refresh_token = config
+    sender = os.environ.get("AETHERION_ALERT_SENDER", "").strip()
+    token = refresh_access_token(client_id, client_secret, refresh_token)
+    mime = build_mime(
+        recipient,
+        build_check_failure_subject(day),
+        build_check_failure_body(day, detail, attempts, checked_at),
+        sender,
+    )
+    send_gmail_message(token, encode_gmail_message(mime))
+    print(f"check failure alert sent for {day} after {attempts} attempt(s)")
+    return True
+
+
 def send_unreachable_alert(attempts: int, attempt_timeout: int, date: str = "") -> bool:
     import datetime as dt
 

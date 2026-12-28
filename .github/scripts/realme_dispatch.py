@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Dispatch a daily verification request to the private Realme 7 ntfy checker."""
+"""Dispatch a daily verification request to the private Realme 7 ntfy checker.
+
+Only a successfully signed-in per-item result is returned to the workflow for
+publication. Transient device/network/helper failures are retried with bounded
+attempts; a transient sign-in failure gets at most one extra attempt. If a check
+or sign-in still fails, the last known good reports/page are left untouched, a
+failure alert email is sent, and the workflow fails without publishing an error report.
+"""
 from __future__ import annotations
 
 import argparse
@@ -17,13 +24,45 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from send_alert import send_unreachable_alert
+from send_alert import send_check_failure_alert, send_unreachable_alert
+from verification_report import build_latest
 
 DEFAULT_BASE_URL = "https://ntfy.sh"
 DEFAULT_ATTEMPTS = 3
 DEFAULT_ATTEMPT_TIMEOUT = 600
 DEFAULT_POLL_INTERVAL = 5
+DEFAULT_LOGIN_RETRIES = 1
 DEVICE = "realme7"
+
+PUBLISHABLE = "publishable"
+DEVICE_TRANSIENT = "device_transient"
+LOGIN_TRANSIENT = "login_transient"
+LOGIN_PERMANENT = "login_permanent"
+MALFORMED = "malformed"
+
+TRANSIENT_LOGIN_MARKERS = (
+    "network unavailable",
+    "network_error",
+    "network request failed",
+    "timed out",
+    "timeout",
+    "request failed",
+    "verification error",
+    "device check failed",
+    "login failed (http 5",
+)
+PERMANENT_LOGIN_MARKERS = (
+    "invalid credentials",
+    "2fa is not supported",
+    "login challenge required",
+    "login consent required",
+    "rate limited",
+    "app upgrade required",
+    "device attestation unavailable",
+    "device encryption key unavailable",
+    "request blocked",
+    "account id unavailable",
+)
 
 
 def _next_since(message_id: str) -> str:
@@ -78,8 +117,14 @@ def _sanitize_detail(raw: Any) -> str:
 
     text = str(raw if isinstance(raw, str) else "check failed")
     text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(
+        r"(?i)\b(password|passwd|secret|token|username|user|email|session|cookie|api_key|apikey)\s*[=:]\s*\S+",
+        r"\1=<redacted>",
+        text,
+    )
     text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", text)
     text = re.sub(r"\b\d{6,}\b", "<id>", text)
+    text = re.sub(r"\b[A-Za-z0-9_-]{24,}\b", "<redacted>", text)
     return text[:200] or "check failed"
 
 
@@ -108,11 +153,14 @@ def _decode_result(container: Dict[str, Any], completed_at: str) -> Optional[Dic
         ):
             return result
         detail = _sanitize_detail(result.get("detail") or result.get("check_detail"))
+        message = f"device check failed: {detail}"
         return {
             "schema": 1,
             "checked_at": now_iso,
-            "login_status": "failed",
-            "login_detail": f"device check failed: {detail}",
+            "login_status": "unknown",
+            "login_detail": message,
+            "check_status": "error",
+            "check_detail": message,
             "items": [],
         }
     if (
@@ -165,6 +213,46 @@ def parse_response(
     }
 
 
+def classify_result(result: Any) -> str:
+    """Classify a response result for publication/retry policy."""
+    if not isinstance(result, dict):
+        return MALFORMED
+    if result.get("check_status") == "error":
+        return DEVICE_TRANSIENT
+    if result.get("login_status") != "ok":
+        detail = " ".join(
+            str(result.get("login_detail") or result.get("check_detail") or "").lower().split()
+        )
+        if any(marker in detail for marker in PERMANENT_LOGIN_MARKERS):
+            return LOGIN_PERMANENT
+        if any(marker in detail for marker in TRANSIENT_LOGIN_MARKERS):
+            return LOGIN_TRANSIENT
+        # Unknown/generic sign-in failure may be transient, but is limited to one retry.
+        return LOGIN_TRANSIENT
+    try:
+        build_latest(result)
+    except ValueError:
+        return MALFORMED
+    except Exception:
+        return MALFORMED
+    return PUBLISHABLE
+
+
+def failure_detail(result: Any) -> str:
+    if isinstance(result, dict):
+        for key in ("check_detail", "login_detail", "detail"):
+            value = result.get(key)
+            if isinstance(value, str) and value.strip():
+                return _sanitize_detail(value)
+        try:
+            build_latest(result)
+        except ValueError as error:
+            return _sanitize_detail(str(error))
+        except Exception:
+            pass
+    return "check failed"
+
+
 def dispatch(
     req_topic: str,
     resp_topic: str,
@@ -172,21 +260,32 @@ def dispatch(
     attempts: int = DEFAULT_ATTEMPTS,
     attempt_timeout: int = DEFAULT_ATTEMPT_TIMEOUT,
     poll_interval: float = DEFAULT_POLL_INTERVAL,
+    login_retries: int = DEFAULT_LOGIN_RETRIES,
     publish_fn: Callable[[str, str, Dict[str, Any]], None] = publish_request,
     poll_fn: Callable[[str, str, str], List[Dict[str, Any]]] = poll_events,
     now_fn: Callable[[], float] = time.time,
     sleep_fn: Callable[[float], None] = time.sleep,
     on_unreachable: Optional[Callable[[int, int], None]] = None,
 ) -> Optional[Dict[str, Any]]:
+    last_failure: Optional[Dict[str, Any]] = None
+    login_failures = 0
     for attempt in range(1, attempts + 1):
         request_id = str(uuid.uuid4())
         payload = {"request_id": request_id, "attempt": attempt, "ts": int(now_fn())}
-        try:
-            publish_fn(base_url, req_topic, payload)
-        except Exception:
-            pass
+        published = False
+        for publish_try in range(2):
+            try:
+                publish_fn(base_url, req_topic, payload)
+                published = True
+                break
+            except Exception:
+                if publish_try == 0:
+                    sleep_fn(1.0)
+        if not published:
+            continue
         deadline = now_fn() + attempt_timeout
         since = str(max(0, int(now_fn()) - 5))
+        response_received = False
         while now_fn() < deadline:
             events = poll_fn(base_url, resp_topic, since)
             for event in events:
@@ -194,12 +293,29 @@ def dispatch(
                 if isinstance(message_id, str) and message_id:
                     since = _next_since(message_id)
                 match = parse_response(event, request_id, attempt)
-                if match is not None:
+                if match is None:
+                    continue
+                kind = classify_result(match["result"])
+                if kind == PUBLISHABLE:
                     return match
+                last_failure = match
+                response_received = True
+                if kind == LOGIN_PERMANENT:
+                    return last_failure
+                if kind == LOGIN_TRANSIENT:
+                    login_failures += 1
+                    if login_failures > login_retries or attempt >= attempts:
+                        return last_failure
+                # device transient / malformed / retryable login: next bounded attempt
+                break
+            if response_received:
+                break
             remaining = deadline - now_fn()
             if remaining <= 0:
                 break
             sleep_fn(min(poll_interval, remaining))
+    if last_failure is not None:
+        return last_failure
     if on_unreachable is not None:
         on_unreachable(attempts, attempt_timeout)
     return None
@@ -222,6 +338,11 @@ def main() -> int:
         type=float,
         default=float(os.environ.get("AETHERION_REALME_POLL_INTERVAL", DEFAULT_POLL_INTERVAL)),
     )
+    parser.add_argument(
+        "--login-retries",
+        type=int,
+        default=int(os.environ.get("AETHERION_REALME_LOGIN_RETRIES", DEFAULT_LOGIN_RETRIES)),
+    )
     args = parser.parse_args()
     req_topic = args.req_topic.strip()
     resp_topic = args.resp_topic.strip()
@@ -242,12 +363,33 @@ def main() -> int:
         attempts=args.attempts,
         attempt_timeout=args.attempt_timeout,
         poll_interval=args.poll_interval,
+        login_retries=args.login_retries,
         on_unreachable=unreachable,
     )
     if response is None:
         print(f"Realme 7 unreachable after {args.attempts} attempts; reports not updated", file=sys.stderr)
         return 2
     result = response["result"]
+    kind = classify_result(result)
+    if kind != PUBLISHABLE:
+        detail = failure_detail(result)
+        checked_at = result.get("checked_at") if isinstance(result.get("checked_at"), str) else ""
+        day = checked_at[:10] if len(checked_at) >= 10 else ""
+        try:
+            send_check_failure_alert(
+                detail,
+                attempts=response.get("attempt", 1),
+                date=day,
+                checked_at=checked_at,
+            )
+        except Exception:
+            print("check failure alert email failed", file=sys.stderr)
+        print(
+            f"Realme 7 check failed on attempt {response.get('attempt', 1)} ({kind}): {detail}; "
+            "reports/page left unchanged",
+            file=sys.stderr,
+        )
+        return 3
     args.output.write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
     status = result.get("login_status", "unknown")
     print(f"Realme 7 response received on attempt {response['attempt']}; login_status={status}")

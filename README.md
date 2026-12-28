@@ -16,17 +16,22 @@ Repositories:
 SDK availability page: <https://animesh-varma.github.io/Aetherion-SDK/> — the six live-verified
 items are re-checked daily by a private Realme 7 checker dispatched via ntfy by
 `.github/workflows/daily-verify.yml`; the sanitized results live in `reports/` (`latest.json`,
-`history.json` and a dated Markdown report). If sign-in fails, the check is recorded as
-`check_status: error` with items `not_checked` and a check-failure alert; items are only marked
-`broken` after a successful sign-in. The workflow makes three dispatch attempts; if the Realme 7
-checker does not respond, the workflow fails, emails an unreachable alert, and leaves reports and
-the page unchanged. Network-only item failures are retried twice with short backoff (1.5s, 3s)
-before reporting an item broken; if network failures affect most live items (4+ of 6) the run is
-recorded as a check error with items `not_checked` rather than item breakage. When an item breaks
-or the check/sign-in fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
-recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise Gmail uses
-the authenticated account). A missing or invalid harness result fails the workflow without
-writing, committing, or emailing a report.
+`history.json` and a dated Markdown report). Only a real signed-in run with all six per-item
+results is published: a failed sign-in, device/helper error, timeout or malformed/partial result
+never replaces the reports or page. The workflow makes three dispatch attempts for transient
+device/network/helper failures (root daemon, credential staging, checker instrumentation, network
+or generic check errors); a transient sign-in network/5xx failure gets at most one extra attempt,
+and challenge/consent/invalid-credential/2FA/rate-limit failures are not retried. If the Realme 7
+checker does not respond, or a check/sign-in still fails after the bounded retries, the workflow
+fails and sends a clear Gmail API failure alert (the last known good reports/page remain live);
+items are only marked `broken` from a real per-item result after a successful sign-in. Network-only
+item failures are retried twice inside the harness with short backoff (1.5s, 3s); if network
+failures affect most live items (4+ of 6) the run is treated as a transient device check error,
+not item breakage. When a real item breaks, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL`
+secret recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise
+Gmail uses the authenticated account). A missing or invalid harness result writes nothing,
+commits nothing, and preserves the last good reports; a failure alert is sent for persistent
+errors.
 
 Contact: <animesh_varma@protonmail.com>
 

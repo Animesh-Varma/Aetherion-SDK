@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Build public daily-verification reports from the Android harness JSON result."""
+"""Build public daily-verification reports from a publishable Android harness result.
+
+Only a result from a real sign-in with per-item results is publishable. Transient
+device/network/login failures are retried by the dispatcher and, if they persist,
+are alerted by email while the last known good reports/page stay unchanged.
+"""
 from __future__ import annotations
 
 import argparse
@@ -56,6 +61,12 @@ def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
 
 
 def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Validate and normalize a publishable result; raise ValueError otherwise.
+
+    A publishable result requires login_status == "ok", no check error, and exactly
+    one real passed/broken result for every live index. Error/login-failure results
+    must never overwrite the last good report or page.
+    """
     if not isinstance(raw, dict):
         raise ValueError("verification result is missing or not a JSON object")
     raw_checked = raw.get("checked_at")
@@ -65,70 +76,57 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         dt.datetime.fromisoformat(raw_checked.strip().replace("Z", "+00:00"))
     except ValueError:
         raise ValueError("verification result has an invalid checked_at timestamp") from None
+    raw_check = raw.get("check_status", "ok")
+    if raw_check == "error":
+        detail = raw.get("check_detail")
+        reason = sanitize_detail(detail) if isinstance(detail, str) and detail.strip() else "device check failed"
+        raise ValueError(f"check error (not a per-item result): {reason}")
+    if raw_check not in (None, "ok"):
+        raise ValueError("verification result has an invalid check_status")
+    raw_login = raw.get("login_status")
+    if raw_login == "failed":
+        reason = raw.get("login_detail")
+        detail = sanitize_detail(reason) if isinstance(reason, str) and reason.strip() else "login failed"
+        raise ValueError(f"sign-in did not succeed: {detail}")
+    if raw_login != "ok":
+        raise ValueError("verification result did not confirm a successful sign-in")
+
     now = now or utc_now()
     checked_at = normalize_checked_at(raw_checked, now)
-    raw_login = raw.get("login_status")
-    if raw_login not in ("ok", "failed"):
-        raise ValueError("verification result has an invalid login_status")
-    raw_check = raw.get("check_status", "ok")
-    if raw_check not in ("ok", "error"):
-        raise ValueError("verification result has an invalid check_status")
-    login_status = str(raw_login)
-    login_detail: Optional[str] = None
-    if isinstance(raw.get("login_detail"), str) and raw["login_detail"].strip():
-        login_detail = sanitize_detail(raw["login_detail"])
-    raw_items: Dict[str, Dict[str, Any]] = {}
     items = raw.get("items")
     if not isinstance(items, list):
         raise ValueError("verification result has no items list")
+
+    raw_items: Dict[str, Dict[str, Any]] = {}
     for entry in items:
         if not isinstance(entry, dict):
             continue
         idx = str(entry.get("index") or "")
-        if idx in dict(LIVE_ITEMS):
-            raw_items[idx] = entry
+        if idx not in dict(LIVE_ITEMS):
+            continue
+        if idx in raw_items:
+            raise ValueError(f"verification result has duplicate item {idx}")
+        raw_items[idx] = entry
 
     items_out: List[Dict[str, Any]] = []
-    check_status = "ok"
-    check_detail: Optional[str] = None
-    if login_status != "ok" or raw_check == "error":
-        check_status = "error"
-        if login_status != "ok":
-            reason = login_detail or "login failed"
-            if not reason.lower().startswith(("login failed", "device check failed", "check failed")):
-                reason = f"login failed: {reason}"
-            login_detail = sanitize_detail(reason)
-            check_detail = login_detail
+    for idx, name in LIVE_ITEMS:
+        entry = raw_items.get(idx)
+        if not isinstance(entry, dict):
+            raise ValueError(f"verification result is missing item {idx}")
+        raw_status = str(entry.get("status") or "").lower()
+        if raw_status == "passed":
+            status = "passed"
+        elif raw_status == "broken":
+            status = "broken"
         else:
-            raw_check_detail = raw.get("check_detail")
-            check_detail = sanitize_detail(
-                raw_check_detail if isinstance(raw_check_detail, str) and raw_check_detail.strip()
-                else "device network unavailable"
-            )
-        for idx, name in LIVE_ITEMS:
-            items_out.append(
-                {
-                    "index": idx,
-                    "name": name,
-                    "status": "not_checked",
-                    "detail": check_detail,
-                }
-            )
-    else:
-        for idx, name in LIVE_ITEMS:
-            entry = raw_items.get(idx)
-            if not isinstance(entry, dict):
-                status, detail = "broken", "missing result from verification harness"
-            else:
-                raw_status = str(entry.get("status") or "").lower()
-                status = "passed" if raw_status == "passed" else "broken"
-                raw_detail = entry.get("detail")
-                detail = sanitize_detail(raw_detail) if raw_detail else (
-                    "verified and cleaned up" if status == "passed" else "verification failed"
-                )
-            items_out.append(
-                {"index": idx, "name": name, "status": status, "detail": detail}
-            )
+            raise ValueError(f"verification result has invalid status for item {idx}")
+        raw_detail = entry.get("detail")
+        detail = sanitize_detail(raw_detail) if raw_detail else (
+            "verified and cleaned up" if status == "passed" else "verification failed"
+        )
+        items_out.append(
+            {"index": idx, "name": name, "status": status, "detail": detail}
+        )
 
     broken = [item["index"] for item in items_out if item["status"] == "broken"]
     return {
@@ -136,14 +134,15 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         "date": checked_at[:10],
         "checked_at": checked_at,
         "schedule": dict(SCHEDULE),
-        "check_status": check_status,
-        "check_detail": check_detail,
+        "check_status": "ok",
+        "check_detail": None,
         "live_total": len(LIVE_ITEMS),
         "broken_count": len(broken),
         "broken_indices": broken,
-        "login": {"status": login_status, "detail": login_detail},
+        "login": {"status": "ok", "detail": None},
         "items": items_out,
     }
+
 
 def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
     days: Dict[str, Dict[str, Any]] = {}
@@ -157,6 +156,7 @@ def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
                     date = str(day.get("date") or "")
                     if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
                         continue
+                    # Keep legacy error entries readable, but never create new ones.
                     day_status = "error" if day.get("check_status") == "error" else "ok"
                     broken_count = 0 if day_status == "error" else max(
                         0, int(day.get("broken_count") or 0)
@@ -188,18 +188,12 @@ def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
 def render_markdown(latest: Dict[str, Any]) -> str:
     checked = latest["checked_at"]
     broken = latest["broken_count"]
-    check_error = latest.get("check_status") == "error"
-    if check_error:
-        summary = (
-            f"Check failed — {latest.get('check_detail') or 'sign-in failed'}. "
-            "Live-verified items were not checked; no item breakage is implied."
-        )
-    elif broken == 0:
+    if broken == 0:
         summary = "All 6 live-verified items passed."
     else:
         summary = f"{broken} of 6 live-verified items broken."
     login = latest["login"]
-    login_line = "Login: ok" if login["status"] == "ok" else f"Login: failed — {login['detail']}"
+    login_line = "Login: ok" if login["status"] == "ok" else f"Login: not verified — {login['detail']}"
     lines = [
         f"# Daily verification — {latest['date']}",
         "",
@@ -267,9 +261,7 @@ def main() -> int:
     )
     (args.reports / f"{latest['date']}.md").write_text(markdown, encoding="utf-8")
 
-    if latest.get("check_status") == "error":
-        label = "check failed"
-    elif latest["broken_count"] == 0:
+    if latest["broken_count"] == 0:
         label = "all green"
     else:
         label = f"{latest['broken_count']} broken"
@@ -277,8 +269,8 @@ def main() -> int:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write(f"date={latest['date']}\n")
             out.write(f"broken_count={latest['broken_count']}\n")
-            out.write(f"check_status={latest.get('check_status', 'ok')}\n")
-            out.write(f"login_status={latest['login']['status']}\n")
+            out.write("check_status=ok\n")
+            out.write("login_status=ok\n")
             out.write(f"commit_label={label}\n")
     print(f"wrote reports/latest.json, history.json, {latest['date']}.md ({label})")
     return 0
