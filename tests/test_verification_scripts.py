@@ -455,6 +455,60 @@ def test_realme_dispatch_error_response_becomes_check_error_result():
     assert all(item["status"] == "not_checked" for item in latest["items"])
 
 
+def test_helper_check_error_result_preserved_through_dispatch_and_report():
+    dispatch = load_dispatch()
+    published = []
+    helper_result = {
+        "schema": 1,
+        "checked_at": "2026-12-28T10:50:00Z",
+        "login_status": "ok",
+        "check_status": "error",
+        "check_detail": "device network unavailable during verification",
+        "items": [
+            {
+                "index": idx,
+                "name": name,
+                "status": "not_checked",
+                "detail": "device network unavailable during verification",
+            }
+            for idx, name in report.LIVE_ITEMS
+        ],
+    }
+    result = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=lambda base, topic, payload: published.append(payload),
+        poll_fn=lambda base, topic, since: [
+            {
+                "event": "message",
+                "id": "err2",
+                "message": json.dumps(
+                    {
+                        "request_id": published[-1]["request_id"],
+                        "attempt": 1,
+                        "device": "realme7",
+                        "completed_at": "2026-12-28T10:50:00Z",
+                        "result": helper_result,
+                    }
+                ),
+            }
+        ],
+        now_fn=lambda: 1000.0,
+        sleep_fn=lambda _: None,
+        attempt_timeout=5,
+    )
+    assert result is not None
+    assert result["result"]["check_status"] == "error"
+    latest = report.build_latest(result["result"])
+    assert latest["check_status"] == "error"
+    assert latest["check_detail"] == "device network unavailable during verification"
+    assert latest["broken_count"] == 0
+    assert latest["broken_indices"] == []
+    assert all(item["status"] == "not_checked" for item in latest["items"])
+    assert alert.should_alert(latest) is True
+    assert "no item breakage is implied" in alert.build_body(latest)
+
+
 def test_realme_dispatch_ignores_mismatched_or_invalid_responses():
     dispatch = load_dispatch()
     assert dispatch.parse_response({"event": "open"}, "id", 1) is None
