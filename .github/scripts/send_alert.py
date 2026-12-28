@@ -137,6 +137,45 @@ def send_gmail_message(access_token: str, raw_message: str) -> None:
         raise RuntimeError("gmail send request failed") from None
 
 
+def build_unreachable_subject(date: str) -> str:
+    return f"[Aetherion] Daily check failed — Realme 7 unreachable ({date})"
+
+
+def build_unreachable_body(date: str, attempts: int, timeout_minutes: int) -> str:
+    return "\n".join(
+        [
+            f"Daily Aetherion check for {date} could not reach the Realme 7 checker.",
+            f"Attempts: {attempts} (waited {timeout_minutes} minutes for each response).",
+            "The SDK availability reports and page were not updated.",
+            f"Report: {REPORT_LINK}",
+        ]
+    )
+
+
+def send_unreachable_alert(attempts: int, attempt_timeout: int, date: str = "") -> bool:
+    import datetime as dt
+
+    day = date or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    recipient = os.environ.get("AETHERION_NOTIFY_EMAIL", "").strip()
+    client_id = os.environ.get("GMAIL_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GMAIL_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("GMAIL_REFRESH_TOKEN", "").strip()
+    if not all([recipient, client_id, client_secret, refresh_token]):
+        print("unreachable alert not sent: missing mail secrets")
+        return False
+    sender = os.environ.get("AETHERION_ALERT_SENDER", "").strip()
+    token = refresh_access_token(client_id, client_secret, refresh_token)
+    mime = build_mime(
+        recipient,
+        build_unreachable_subject(day),
+        build_unreachable_body(day, attempts, max(1, attempt_timeout // 60)),
+        sender,
+    )
+    send_gmail_message(token, encode_gmail_message(mime))
+    print(f"unreachable alert sent for {day} after {attempts} attempts")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--report", type=Path, default=Path("reports/latest.json"))

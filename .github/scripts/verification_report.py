@@ -91,7 +91,7 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     if login_status != "ok":
         check_status = "error"
         reason = login_detail or "login failed"
-        if not reason.lower().startswith("login failed"):
+        if not reason.lower().startswith(("login failed", "device check failed", "check failed")):
             reason = f"login failed: {reason}"
         login_detail = sanitize_detail(reason)
         check_detail = login_detail

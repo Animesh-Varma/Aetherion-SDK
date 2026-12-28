@@ -33,28 +33,22 @@ def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
     }
 
 
-def test_emulator_workflow_runs_self_contained_script_with_valid_shell():
+def test_realme_workflow_dispatches_and_gates_reports_on_success():
     workflow = (ROOT / ".github" / "workflows" / "daily-verify.yml").read_text(encoding="utf-8")
-    assert "run: bash .github/scripts/run_emulator_step.sh" in workflow
-    assert "reactivecircus/android-emulator-runner" not in workflow
-    assert "disable-animations" not in workflow
-    assert "system-images;android-33;google_apis;x86_64" in workflow
-    script = ROOT / ".github" / "scripts" / "run_emulator_step.sh"
-    assert script.is_file()
-    proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
-    content = script.read_text(encoding="utf-8")
-    assert "AETHERION_I_WANT_MY_TCG" not in content
-    assert "ANDROID_I_WANT_MY_TCG" in content
-    assert "mkdir -p \"$ANDROID_AVD_HOME\"" in content
-    assert "sys.boot_completed" in content
-    assert "pm path android" in content
-    assert "AETHERION_TEST_USERNAME" in content
-    assert 'chmod 600 "$CREDS_FILE"' in content
-    assert 'rm -f "$REMOTE_TMP"' in content
-    assert 'RESULT_FILE' in content
-    assert "steps.emulator.outcome == 'success'" in workflow
+    assert "python3 .github/scripts/realme_dispatch.py --output verification-result.json" in workflow
+    assert "AETHERION_REALME_REQ_TOPIC" in workflow
+    assert "AETHERION_REALME_RESP_TOPIC" in workflow
+    assert "steps.dispatch.outcome == 'success'" in workflow
     assert "steps.report.outcome == 'success'" in workflow
+    assert "reactivecircus" not in workflow
+    assert "android-emulator" not in workflow
+    assert "continue-on-error" not in workflow
+    assert "if: always()" not in workflow
+    assert not (ROOT / ".github" / "scripts" / "run_emulator_step.sh").exists()
+    script = ROOT / ".github" / "scripts" / "realme_dispatch.py"
+    assert script.is_file()
+    proc = subprocess.run([sys.executable, "-m", "py_compile", str(script)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_build_latest_all_passed_and_schedule_fields():
@@ -294,3 +288,162 @@ def test_alert_policy_subject_body_and_gmail_encoding():
 def case_insensitive_b64_check(encoded, original):
     padded = encoded + "=" * (-len(encoded) % 4)
     return base64.urlsafe_b64decode(padded) == original
+
+
+def load_dispatch():
+    return load_script("realme_dispatch.py")
+
+
+def test_realme_dispatch_success_and_gzip_result():
+    dispatch = load_dispatch()
+    published = []
+    response_result = raw_all_passed("2026-12-28T06:30:00Z")
+    calls = {"polls": 0}
+
+    def publish(base, topic, payload):
+        published.append((topic, payload))
+
+    def poll(base, topic, since):
+        calls["polls"] += 1
+        payload = published[-1][1]
+        message = {
+            "request_id": payload["request_id"],
+            "attempt": payload["attempt"],
+            "device": "realme7",
+            "completed_at": "2026-12-28T06:30:05Z",
+            "result": response_result,
+        }
+        return [{"event": "message", "id": "abc123", "message": json.dumps(message)}]
+
+    out = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=publish,
+        poll_fn=poll,
+        now_fn=lambda: 1000.0,
+        sleep_fn=lambda _: None,
+        attempt_timeout=10,
+        poll_interval=0,
+    )
+    assert out is not None and out["attempt"] == 1 and out["device"] == "realme7"
+    assert out["result"]["login_status"] == "ok"
+    assert len(published) == 1 and published[0][1]["attempt"] == 1
+
+    # gzip-encoded results are decoded
+    payload = published[-1][1]
+    import base64, gzip
+    gz = base64.b64encode(gzip.compress(json.dumps(response_result).encode())).decode()
+    compressed_event = {
+        "event": "message",
+        "id": "def456",
+        "message": json.dumps(
+            {
+                "request_id": payload["request_id"],
+                "attempt": 1,
+                "device": "realme7",
+                "completed_at": "2026-12-28T06:30:05Z",
+                "result_gzip_b64": gz,
+            }
+        ),
+    }
+    parsed = dispatch.parse_response(compressed_event, payload["request_id"], 1)
+    assert parsed is not None and parsed["result"]["items"][0]["status"] == "passed"
+
+
+def test_realme_dispatch_retries_three_times_and_alerts_when_unreachable():
+    dispatch = load_dispatch()
+    published = []
+    unreachable = []
+
+    def publish(base, topic, payload):
+        published.append(payload)
+
+    def poll(base, topic, since):
+        return []
+
+    clock = [1000.0]
+
+    def now():
+        return clock[0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    out = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=publish,
+        poll_fn=poll,
+        now_fn=now,
+        sleep_fn=sleep,
+        attempt_timeout=0.5,
+        poll_interval=0.25,
+        on_unreachable=lambda attempts, timeout: unreachable.append((attempts, timeout)),
+    )
+    assert out is None
+    assert [p["attempt"] for p in published] == [1, 2, 3]
+    assert len({p["request_id"] for p in published}) == 3
+    assert unreachable == [(3, 0.5)]
+    assert alert.build_unreachable_subject("2026-12-28") == (
+        "[Aetherion] Daily check failed — Realme 7 unreachable (2026-12-28)"
+    )
+    body = alert.build_unreachable_body("2026-12-28", 3, 10)
+    assert "Attempts: 3" in body and "not updated" in body
+    assert "https://animesh-varma.github.io/Aetherion-SDK/" in body
+
+
+def test_realme_dispatch_error_response_becomes_check_error_result():
+    dispatch = load_dispatch()
+    published = []
+    result = dispatch.dispatch(
+        "req-topic",
+        "resp-topic",
+        publish_fn=lambda base, topic, payload: published.append(payload),
+        poll_fn=lambda base, topic, since: [
+            {
+                "event": "message",
+                "id": "err1",
+                "message": json.dumps(
+                    {
+                        "request_id": published[-1]["request_id"],
+                        "attempt": 1,
+                        "device": "realme7",
+                        "completed_at": "2026-12-28T06:31:00Z",
+                        "result": {"check_status": "error", "detail": "checker timed out"},
+                    }
+                ),
+            }
+        ],
+        now_fn=lambda: 1000.0,
+        sleep_fn=lambda _: None,
+        attempt_timeout=5,
+    )
+    assert result is not None
+    raw = result["result"]
+    assert raw["login_status"] == "failed"
+    assert "device check failed: checker timed out" in raw["login_detail"]
+    latest = report.build_latest(raw)
+    assert latest["check_status"] == "error"
+    assert latest["check_detail"] == "device check failed: checker timed out"
+    assert latest["broken_count"] == 0
+    assert all(item["status"] == "not_checked" for item in latest["items"])
+
+
+def test_realme_dispatch_ignores_mismatched_or_invalid_responses():
+    dispatch = load_dispatch()
+    assert dispatch.parse_response({"event": "open"}, "id", 1) is None
+    assert dispatch.parse_response({"event": "message", "message": "not-json"}, "id", 1) is None
+    base = {
+        "request_id": "other",
+        "attempt": 1,
+        "device": "realme7",
+        "completed_at": "2026-12-28T06:30:00Z",
+        "result": {"checked_at": "x", "login_status": "ok", "items": []},
+    }
+    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
+    base["request_id"] = "id"
+    base["device"] = "emulator"
+    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
+    base["device"] = "realme7"
+    base["result"] = {"unexpected": True}
+    assert dispatch.parse_response({"event": "message", "message": json.dumps(base)}, "id", 1) is None
