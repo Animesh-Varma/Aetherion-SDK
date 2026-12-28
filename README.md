@@ -215,9 +215,12 @@ listed in the [Aetherion Hub](https://github.com/Animesh-Varma/Aetherion-hub):
   lines, `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
   and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
   (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
-  (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Permissions are
-  `media.read`, `notes.create`, `notes.read` (music lookup), `lfm.xiffy.nl`, storage and
-  `background_work: true`.
+  (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Plugin logs
+  include the track title/artist when a track is found and the selected app package for local
+  now-playing (never usernames or IDs).
+  A cold auto-sync tick with music apps selected does not write an idle note until playback has
+  been observed or the user runs Update note. Permissions are `media.read`, `notes.create`,
+  `notes.read` (music lookup), `lfm.xiffy.nl`, storage and `background_work: true`.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling

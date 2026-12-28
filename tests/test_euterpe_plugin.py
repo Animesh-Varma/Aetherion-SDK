@@ -30,6 +30,7 @@ def _reset_euterpe_globals_between_tests():
     euterpe._LAST_AUTO_AT = 0.0
     euterpe._LAST_LOCAL_TRACK = None
     euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    euterpe._LOCAL_PLAYBACK_OBSERVED = False
     yield
 
 
@@ -646,6 +647,206 @@ def test_euterpe_two_minute_idle_check_skips_lastfm_feed():
     assert payload["text"] == "Not listening right now"
 
 
+def test_euterpe_local_now_playing_logs_track_and_package_but_not_username():
+    _reset_euterpe_state()
+    logs = []
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {
+                "playing": True,
+                "media_access": True,
+                "track": {
+                    "title": "Local Song",
+                    "artist": "Local Artist",
+                    "album": "",
+                    "package_name": "com.example.music",
+                },
+            }, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "music_apps": ["com.example.music"],
+            "lastfm_fallback": False,
+            "username": "synthetic_user",
+            "playing_text": "Now {title}",
+            "log": logs.append,
+        },
+        log=logs.append,
+    )
+    assert result["ok"] is True
+    joined = "\n".join(logs)
+    assert "Local Song — Local Artist [com.example.music]" in joined
+    assert "synthetic_user" not in joined
+
+
+def test_euterpe_auto_idle_skips_without_observed_playback():
+    _reset_euterpe_state()
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": True}, "SUCCESS", None
+        raise AssertionError("cold auto idle must not call notes.create or the network")
+
+    transport = ScriptedTransport(handler)
+    result = euterpe.run(
+        ATSDK(transport=transport),
+        {
+            "music_apps": ["com.example.music"],
+            "username": "synthetic_user",
+            "idle_mode": "Text",
+            "idle_text": "Idle",
+            "_auto_sync": True,
+        },
+    )
+    assert result["ok"] is True
+    assert result.get("skipped") is True
+    assert result["message"] == "Skipped idle update until playback is seen."
+    assert actions(transport, "notes.create") == []
+    assert actions(transport, "net.get_text") == []
+
+
+def test_euterpe_cold_auto_idle_skips_when_media_status_unavailable_or_failed():
+    _reset_euterpe_state()
+
+    def unavailable_handler(request):
+        if request["action"] == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": False}, "SUCCESS", None
+        if request["action"] == "net.get_text":
+            return {"text": feed_xml(track=False)}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(unavailable_handler)
+    sdk = ATSDK(transport=transport)
+    base = {
+        "music_apps": ["com.example.music"],
+        "username": "synthetic_user",
+        "idle_mode": "Text",
+        "idle_text": "Idle",
+        "_auto_sync": True,
+    }
+    fallback_off = euterpe.run(sdk, dict(base, lastfm_fallback=False))
+    assert fallback_off.get("skipped") is True
+    assert actions(transport, "notes.create") == []
+    assert actions(transport, "net.get_text") == []
+
+    fallback_on = euterpe.run(sdk, dict(base, lastfm_fallback=True))
+    assert fallback_on.get("skipped") is True
+    assert len(actions(transport, "net.get_text")) == 1
+    assert actions(transport, "notes.create") == []
+
+    _reset_euterpe_state()
+
+    def failing_media_handler(request):
+        if request["action"] == "media.now_playing":
+            raise RuntimeError("media status unavailable")
+        if request["action"] == "net.get_text":
+            raise AssertionError("fallback is disabled in this path")
+        return {}, "SUCCESS", None
+
+    failing_transport = ScriptedTransport(failing_media_handler)
+    failed = euterpe.run(
+        ATSDK(transport=failing_transport),
+        dict(base, lastfm_fallback=False),
+    )
+    assert failed.get("skipped") is True
+    assert actions(failing_transport, "notes.create") == []
+
+
+def test_euterpe_idle_check_writes_after_local_playback_and_resets_observation():
+    _reset_euterpe_state()
+    playing = {"value": True}
+
+    def handler(request):
+        if request["action"] == "media.now_playing":
+            if playing["value"]:
+                return {
+                    "playing": True,
+                    "media_access": True,
+                    "track": {
+                        "title": "Local Song",
+                        "artist": "Local Artist",
+                        "album": "",
+                        "package_name": "com.example.music",
+                    },
+                }, "SUCCESS", None
+            return {
+                "playing": False,
+                "media_access": True,
+                "track": None,
+                "last_played_at_ms": 1798470000000,
+            }, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "music_apps": ["com.example.music"],
+        "lastfm_fallback": False,
+        "playing_text": "Now {title}",
+        "idle_mode": "Text",
+        "idle_text": "Idle since {last_listened_at}",
+        "_auto_sync": True,
+    }
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True and first["playing"] is True
+    assert euterpe._LOCAL_PLAYBACK_OBSERVED is True
+
+    playing["value"] = False
+    second = euterpe.run(sdk, dict(options, _idle_check=True))
+    assert second["ok"] is True and second["playing"] is False
+    assert len(actions(transport, "notes.create")) == 2
+    assert euterpe._LOCAL_PLAYBACK_OBSERVED is False
+
+    # A later cold fallback tick with no new playback must not overwrite the note again.
+    euterpe._LAST_AUTO_SIGNATURE = None
+    third = euterpe.run(sdk, {k: v for k, v in options.items()})
+    assert third.get("skipped") is True
+    assert len(actions(transport, "notes.create")) == 2
+
+
+def test_euterpe_relative_idle_template_does_not_rewrite_on_every_poll(monkeypatch):
+    _reset_euterpe_state()
+    now = [1_800_000_000.0]
+    monkeypatch.setattr(euterpe.time, "time", lambda: now[0])
+    stored = int(now[0] * 1000) - 45 * 60_000
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            return {"playing": False, "track": None, "media_access": False}, "SUCCESS", None
+        if action == "net.get_text":
+            return {"text": feed_xml(track=False)}, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": stored, "found": True}, "SUCCESS", None
+        if action == "misc.memory_save":
+            return {"saved": True}, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "username": "synthetic_user",
+        "idle_mode": "Text",
+        "idle_text": "Last listened {last_listened_mins} ago",
+        "_auto_sync": True,
+    }
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True
+    created = actions(transport, "notes.create")
+    assert len(created) == 1
+    assert created[0]["payload"]["text"] == "Last listened 45 mins ago"
+
+    now[0] += 300.0
+    second = euterpe.run(sdk, options)
+    assert second["ok"] is True and second.get("skipped") is True
+    assert second["message"] == "Note already up to date."
+    assert len(actions(transport, "notes.create")) == 1
+
+
 def test_euterpe_fallback_ignores_previously_played_local_track_after_idle():
     euterpe._LAST_AUTO_SIGNATURE = None
     euterpe._LAST_AUTO_AT = 0.0
@@ -723,6 +924,7 @@ def _reset_euterpe_state():
     euterpe._LAST_AUTO_AT = 0.0
     euterpe._LAST_LOCAL_TRACK = None
     euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    euterpe._LOCAL_PLAYBACK_OBSERVED = False
 
 
 def _idle_handler(request):
