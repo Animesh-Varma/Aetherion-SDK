@@ -18,18 +18,21 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 
 
+def is_check_error(latest: Dict[str, Any]) -> bool:
+    return latest.get("check_status") == "error" or latest.get("login", {}).get("status") != "ok"
+
+
 def should_alert(latest: Dict[str, Any]) -> bool:
-    return bool(latest.get("broken_count", 0)) or latest.get("login", {}).get("status") != "ok"
+    return bool(latest.get("broken_count", 0)) or is_check_error(latest)
 
 
 def build_subject(latest: Dict[str, Any]) -> str:
     date = latest.get("date", "unknown-date")
     broken = int(latest.get("broken_count") or 0)
+    if is_check_error(latest):
+        return f"[Aetherion] Daily check failed — sign-in failed ({date})"
     if broken:
         return f"[Aetherion] Daily verification — {broken} broken ({date})"
-    login = latest.get("login", {})
-    if login.get("status") != "ok":
-        return f"[Aetherion] Daily verification — login failed ({date})"
     return f"[Aetherion] Daily verification — all green ({date})"
 
 
@@ -40,16 +43,19 @@ def build_body(latest: Dict[str, Any]) -> str:
         f"Daily Aetherion verification for {date} (checked at {checked_at}).",
         "",
     ]
-    login = latest.get("login", {})
-    if login.get("status") != "ok":
-        lines.append(f"Login failed: {login.get('detail') or 'unknown reason'}")
-        lines.append("All live-verified items are reported broken.")
+    if is_check_error(latest):
+        detail = latest.get("check_detail") or latest.get("login", {}).get("detail") or "unknown reason"
+        lines.append(f"Sign-in/check failed: {detail}")
+        lines.append(
+            "The six live-verified items were not checked; no item breakage is implied."
+        )
         lines.append("")
-    else:
-        lines.append("Login: ok")
-        lines.append("")
+        lines.append(f"Report: {REPORT_LINK}")
+        return "\n".join(lines)
+    lines.append("Login: ok")
+    lines.append("")
     items = latest.get("items") or []
-    broken = [item for item in items if item.get("status") != "passed"]
+    broken = [item for item in items if item.get("status") == "broken"]
     if broken:
         lines.append("Broken items:")
         for item in broken:

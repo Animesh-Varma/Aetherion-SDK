@@ -16,7 +16,9 @@ Repositories:
 SDK availability page: <https://animesh-varma.github.io/Aetherion-SDK/> — the six live-verified
 items are re-checked daily on an Android emulator by `.github/workflows/daily-verify.yml`; the
 sanitized results live in `reports/` (`latest.json`, `history.json` and a dated Markdown report).
-When an item breaks or login fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
+If sign-in fails, the check is recorded as `check_status: error` with items `not_checked` and a
+check-failure alert; items are only marked `broken` after a successful sign-in. When an item
+breaks or the check/sign-in fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
 recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise Gmail uses
 the authenticated account). A missing or invalid harness result fails the workflow without
 writing, committing, or emailing a report.

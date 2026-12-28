@@ -133,6 +133,16 @@
     }
   }
 
+  function renderNotCheckedCell(cell) {
+    if (!cell) return;
+    while (cell.firstChild) cell.removeChild(cell.firstChild);
+    cell.appendChild(document.createTextNode("—"));
+    var label = document.createElement("span");
+    label.className = "summary-not-checked";
+    label.textContent = "not checked";
+    cell.appendChild(label);
+  }
+
   function updateLiveItems(statusMap) {
     var items = document.querySelectorAll(".item");
     Array.prototype.forEach.call(items, function (item) {
@@ -144,11 +154,21 @@
       var result = statusMap[index];
       if (!result) return;
 
-      var passed = result.status === "passed";
-      item.setAttribute("data-live-status", passed ? "passed" : "broken");
-      item.setAttribute("data-status", passed ? "verified" : "broken");
-      badge.className = "status " + (passed ? "status-verified" : "status-broken");
-      badge.textContent = passed ? "✓ Live-verified" : "Broken";
+      var state = result.status;
+      var passed = state === "passed";
+      var notChecked = state === "not_checked";
+      item.setAttribute(
+        "data-live-status",
+        passed ? "passed" : notChecked ? "not-checked" : "broken"
+      );
+      item.setAttribute(
+        "data-status",
+        passed ? "verified" : notChecked ? "not-checked" : "broken"
+      );
+      badge.className =
+        "status " +
+        (passed ? "status-verified" : notChecked ? "status-not-checked" : "status-broken");
+      badge.textContent = passed ? "✓ Live-verified" : notChecked ? "Not checked" : "Broken";
       badge.setAttribute("title", result.detail);
 
       var detail = body.querySelector(".item-detail");
@@ -160,7 +180,8 @@
           detail.className = "item-detail";
           body.appendChild(detail);
         }
-        detail.textContent = result.detail;
+        detail.className = "item-detail" + (notChecked ? " item-detail-neutral" : "");
+        detail.textContent = notChecked ? "Not checked this run" : result.detail;
       }
     });
   }
@@ -170,21 +191,89 @@
     var label = byId("last-checked-text");
     if (!pill || !label) return;
     var stamp = formatUtc(latest.checked_at);
-    var loginFailed = Boolean(latest.login && latest.login.status !== "ok");
     var text = "Last checked: " + (stamp || "unknown time");
     text += " · " + passed + "/" + LIVE_INDICES.length + " passed";
-    if (loginFailed) {
-      text += " · login failed";
-    } else if (broken > 0) {
+    if (broken > 0) {
       text += " · " + isPlural(broken, "item") + " broken";
     }
-    pill.setAttribute("data-state", broken === 0 && !loginFailed ? "green" : "broken");
+    pill.setAttribute("data-state", broken === 0 ? "green" : "broken");
     label.textContent = text;
-    var detail =
-      loginFailed && latest.login && typeof latest.login.detail === "string"
-        ? latest.login.detail
-        : SCHEDULE_TITLE;
-    pill.setAttribute("title", detail);
+    pill.setAttribute("title", SCHEDULE_TITLE);
+  }
+
+  function setWarning(message) {
+    var warning = byId("check-warning");
+    if (!warning) return;
+    if (message) {
+      warning.textContent = message;
+      warning.hidden = false;
+    } else {
+      warning.textContent = "";
+      warning.hidden = true;
+    }
+  }
+
+  function checkErrorDetail(latest) {
+    if (latest && typeof latest.check_detail === "string" && latest.check_detail) {
+      return latest.check_detail;
+    }
+    if (latest && latest.login && typeof latest.login.detail === "string" && latest.login.detail) {
+      return latest.login.detail;
+    }
+    return "sign-in failed";
+  }
+
+  function applyCheckError(latest) {
+    var detail = checkErrorDetail(latest);
+    var notCheckedMap = {};
+    LIVE_INDICES.forEach(function (index) {
+      notCheckedMap[index] = { status: "not_checked", detail: detail };
+    });
+    updateLiveItems(notCheckedMap);
+
+    setText("stat-total", TOTAL_ITEMS);
+    setText("stat-passed", "—");
+    setText("stat-broken", "0");
+    setText("stat-planned", PLANNED_ITEMS);
+
+    var trigger = byId("broken-trigger");
+    if (trigger) {
+      trigger.setAttribute(
+        "aria-label",
+        "Show last 31 days of verification history. Latest check failed; 0 broken live items."
+      );
+    }
+
+    var pill = byId("last-checked");
+    var label = byId("last-checked-text");
+    if (pill && label) {
+      pill.setAttribute("data-state", "error");
+      pill.setAttribute("title", detail);
+      label.textContent = "Last check failed: " + detail + " · items not checked";
+    }
+    setWarning(
+      "Daily check failed: " +
+        detail +
+        ". The six live-verified items were not checked; no item breakage is implied."
+    );
+
+    renderNotCheckedCell(document.querySelector('[data-summary-verified="all"]'));
+    Object.keys(LIVE_CATEGORIES).forEach(function (category) {
+      var config = LIVE_CATEGORIES[category];
+      renderNotCheckedCell(
+        document.querySelector('[data-summary-verified="' + category + '"]')
+      );
+      var heading = document.querySelector(
+        '[data-category-summary="' + category + '"]'
+      );
+      if (heading) {
+        heading.textContent = [
+          config.indices.length + " not checked",
+          config.planned + " incoming / planned",
+          config.total + " in category"
+        ].join(" · ");
+      }
+    });
   }
 
   function applyNoReport() {
@@ -195,6 +284,7 @@
       pill.setAttribute("title", SCHEDULE_TITLE);
     }
     if (label) label.textContent = "Last checked: awaiting daily report";
+    setWarning(null);
     var trigger = byId("broken-trigger");
     if (trigger) {
       trigger.setAttribute(
@@ -205,6 +295,14 @@
   }
 
   function applyReport(latest) {
+    var checkError =
+      latest.check_status === "error" ||
+      Boolean(latest.login && latest.login.status !== "ok");
+    if (checkError) {
+      applyCheckError(latest);
+      return;
+    }
+    setWarning(null);
     var statusMap = buildStatusMap(latest);
     var overall = countsFor(statusMap, LIVE_INDICES);
     updateLiveItems(statusMap);
@@ -273,6 +371,9 @@
       }
       days.push({
         date: day.date,
+        checkStatus: day.check_status === "error" ? "error" : "ok",
+        detail:
+          typeof day.detail === "string" && day.detail ? day.detail : "",
         brokenCount: count,
         brokenIndices: indices
       });
@@ -301,7 +402,10 @@
     }
 
     var brokenDays = days.filter(function (day) {
-      return day.brokenCount > 0;
+      return day.checkStatus !== "error" && day.brokenCount > 0;
+    }).length;
+    var errorDays = days.filter(function (day) {
+      return day.checkStatus === "error";
     }).length;
     if (desc) {
       desc.textContent =
@@ -310,7 +414,12 @@
         " recorded" +
         (brokenDays > 0
           ? " · " + isPlural(brokenDays, "day") + " with breaks"
-          : " · no breaks");
+          : "") +
+        (errorDays > 0
+          ? " · " + isPlural(errorDays, "check") + " failed"
+          : brokenDays > 0
+            ? ""
+            : " · no breaks");
     }
 
     var list = document.createElement("ul");
@@ -319,6 +428,7 @@
       var item = document.createElement("li");
       item.className = "history-day";
       item.setAttribute("data-date", day.date);
+      item.setAttribute("data-check-status", day.checkStatus);
       item.setAttribute("data-broken-count", String(day.brokenCount));
 
       var date = document.createElement("span");
@@ -327,22 +437,33 @@
       item.appendChild(date);
 
       var badge = document.createElement("span");
-      var broken = day.brokenCount > 0;
-      badge.className = "history-badge " + (broken ? "history-badge-broken" : "history-badge-ok");
-      badge.textContent = broken ? day.brokenCount + " broken" : "No breaks";
-      item.appendChild(badge);
-
-      if (broken && day.brokenIndices.length > 0) {
-        var indices = document.createElement("span");
-        indices.className = "history-indices";
-        indices.textContent =
-          "Broken: " +
-          day.brokenIndices
-            .map(function (index) {
-              return LIVE_NAMES[index] ? index + " " + LIVE_NAMES[index] : index;
-            })
-            .join(", ");
-        item.appendChild(indices);
+      if (day.checkStatus === "error") {
+        badge.className = "history-badge history-badge-error";
+        badge.textContent = "Check failed";
+        item.appendChild(badge);
+        if (day.detail) {
+          var detail = document.createElement("span");
+          detail.className = "history-indices";
+          detail.textContent = day.detail;
+          item.appendChild(detail);
+        }
+      } else {
+        var broken = day.brokenCount > 0;
+        badge.className = "history-badge " + (broken ? "history-badge-broken" : "history-badge-ok");
+        badge.textContent = broken ? day.brokenCount + " broken" : "No breaks";
+        item.appendChild(badge);
+        if (broken && day.brokenIndices.length > 0) {
+          var indices = document.createElement("span");
+          indices.className = "history-indices";
+          indices.textContent =
+            "Broken: " +
+            day.brokenIndices
+              .map(function (index) {
+                return LIVE_NAMES[index] ? index + " " + LIVE_NAMES[index] : index;
+              })
+              .join(", ");
+          item.appendChild(indices);
+        }
       }
       list.appendChild(item);
     });

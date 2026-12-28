@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "date": "2026-12-28",
   "checked_at": "2026-12-28T01:40:59Z",
   "schedule": {
@@ -7,16 +7,11 @@
     "utc": "06:30 UTC",
     "ist": "12:00 IST"
   },
+  "check_status": "error",
+  "check_detail": "login failed",
   "live_total": 6,
-  "broken_count": 6,
-  "broken_indices": [
-    "001",
-    "002",
-    "003",
-    "004",
-    "005",
-    "027"
-  ],
+  "broken_count": 0,
+  "broken_indices": [],
   "login": {
     "status": "failed",
     "detail": "login failed"
@@ -25,37 +20,37 @@
     {
       "index": "001",
       "name": "Colour",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     },
     {
       "index": "002",
       "name": "Music",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     },
     {
       "index": "003",
       "name": "Visibility",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     },
     {
       "index": "004",
       "name": "GIF",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     },
     {
       "index": "005",
       "name": "Location",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     },
     {
       "index": "027",
       "name": "Post Count",
-      "status": "broken",
+      "status": "not_checked",
       "detail": "login failed"
     }
   ]

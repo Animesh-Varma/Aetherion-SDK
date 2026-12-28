@@ -166,6 +166,8 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert 'aria-modal="true"' in html
     assert 'id="history-overlay" hidden' in html
     assert 'id="history-close"' in html
+    assert 'id="check-warning"' in html
+    assert 'role="alert"' in html
     assert 'data-summary-verified="notes"' in html
     assert 'data-summary-verified="profile"' in html
     assert 'data-summary-verified="all"' in html
@@ -175,6 +177,11 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     script = (PAGE_PATH.parent / "status.js").read_text(encoding="utf-8")
     assert "reports/latest.json" in script
     assert "reports/history.json" in script
+    assert "not_checked" in script
+    assert "check_status" in script
+    assert "Check failed" in script
+    assert "applyCheckError" in script
+    assert "no item breakage is implied" in script
     assert "no-store" in script
     assert "Data Fetching" not in script
     assert "http://" not in script and "https://" not in script
@@ -189,6 +196,10 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     css = (PAGE_PATH.parent / "style.css").read_text(encoding="utf-8")
     assert ".stat-broken" in css
     assert ".status-broken" in css
+    assert ".status-not-checked" in css
+    assert ".check-warning" in css
+    assert ".summary-not-checked" in css
+    assert ".history-badge-error" in css
     assert ".last-checked" in css
     assert ".history-panel" in css
     assert "--broken" in css

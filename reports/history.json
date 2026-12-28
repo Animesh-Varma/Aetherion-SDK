@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "schedule": {
     "cron": "30 6 * * *",
     "utc": "06:30 UTC",
@@ -8,15 +8,10 @@
   "days": [
     {
       "date": "2026-12-28",
-      "broken_count": 6,
-      "broken_indices": [
-        "001",
-        "002",
-        "003",
-        "004",
-        "005",
-        "027"
-      ]
+      "check_status": "error",
+      "broken_count": 0,
+      "broken_indices": [],
+      "detail": "login failed"
     }
   ]
 }

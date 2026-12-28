@@ -86,14 +86,23 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             raw_items[idx] = entry
 
     items_out: List[Dict[str, Any]] = []
+    check_status = "ok"
+    check_detail: Optional[str] = None
     if login_status != "ok":
+        check_status = "error"
         reason = login_detail or "login failed"
         if not reason.lower().startswith("login failed"):
             reason = f"login failed: {reason}"
         login_detail = sanitize_detail(reason)
+        check_detail = login_detail
         for idx, name in LIVE_ITEMS:
             items_out.append(
-                {"index": idx, "name": name, "status": "broken", "detail": login_detail}
+                {
+                    "index": idx,
+                    "name": name,
+                    "status": "not_checked",
+                    "detail": check_detail,
+                }
             )
     else:
         for idx, name in LIVE_ITEMS:
@@ -111,19 +120,20 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
                 {"index": idx, "name": name, "status": status, "detail": detail}
             )
 
-    broken = [item["index"] for item in items_out if item["status"] != "passed"]
+    broken = [item["index"] for item in items_out if item["status"] == "broken"]
     return {
-        "schema": 1,
+        "schema": 2,
         "date": checked_at[:10],
         "checked_at": checked_at,
         "schedule": dict(SCHEDULE),
+        "check_status": check_status,
+        "check_detail": check_detail,
         "live_total": len(LIVE_ITEMS),
         "broken_count": len(broken),
         "broken_indices": broken,
         "login": {"status": login_status, "detail": login_detail},
         "items": items_out,
     }
-
 
 def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
     days: Dict[str, Dict[str, Any]] = {}
@@ -135,33 +145,49 @@ def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
                     if not isinstance(day, dict):
                         continue
                     date = str(day.get("date") or "")
-                    if re.match(r"^\d{4}-\d{2}-\d{2}$", date):
-                        days[date] = {
-                            "date": date,
-                            "broken_count": int(day.get("broken_count") or 0),
-                            "broken_indices": [
-                                str(x) for x in (day.get("broken_indices") or [])
-                            ],
-                        }
+                    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
+                        continue
+                    day_status = "error" if day.get("check_status") == "error" else "ok"
+                    broken_count = 0 if day_status == "error" else max(
+                        0, int(day.get("broken_count") or 0)
+                    )
+                    detail_raw = day.get("detail")
+                    detail = sanitize_detail(detail_raw) if isinstance(detail_raw, str) and detail_raw.strip() else None
+                    days[date] = {
+                        "date": date,
+                        "check_status": day_status,
+                        "broken_count": broken_count,
+                        "broken_indices": [] if day_status == "error" else [
+                            str(x) for x in (day.get("broken_indices") or [])
+                        ],
+                        "detail": detail,
+                    }
         except Exception:
             days = {}
     days[latest["date"]] = {
         "date": latest["date"],
+        "check_status": latest.get("check_status", "ok"),
         "broken_count": latest["broken_count"],
         "broken_indices": list(latest["broken_indices"]),
+        "detail": latest.get("check_detail"),
     }
     ordered = sorted(days.values(), key=lambda day: day["date"])[-HISTORY_DAYS:]
-    return {"schema": 1, "schedule": dict(SCHEDULE), "days": ordered}
+    return {"schema": 2, "schedule": dict(SCHEDULE), "days": ordered}
 
 
 def render_markdown(latest: Dict[str, Any]) -> str:
     checked = latest["checked_at"]
     broken = latest["broken_count"]
-    summary = (
-        "All 6 live-verified items passed."
-        if broken == 0
-        else f"{broken} of 6 live-verified items broken."
-    )
+    check_error = latest.get("check_status") == "error"
+    if check_error:
+        summary = (
+            f"Check failed — {latest.get('check_detail') or 'sign-in failed'}. "
+            "Live-verified items were not checked; no item breakage is implied."
+        )
+    elif broken == 0:
+        summary = "All 6 live-verified items passed."
+    else:
+        summary = f"{broken} of 6 live-verified items broken."
     login = latest["login"]
     login_line = "Login: ok" if login["status"] == "ok" else f"Login: failed — {login['detail']}"
     lines = [
@@ -177,9 +203,13 @@ def render_markdown(latest: Dict[str, Any]) -> str:
         "|---|---|---|---|",
     ]
     for item in latest["items"]:
-        status = "Passed" if item["status"] == "passed" else "Broken"
+        status_label = {
+            "passed": "Passed",
+            "broken": "Broken",
+            "not_checked": "Not checked",
+        }.get(item["status"], "Not checked")
         detail = str(item["detail"]).replace("|", "\\|")
-        lines.append(f"| {item['name']} | {item['index']} | {status} | {detail} |")
+        lines.append(f"| {item['name']} | {item['index']} | {status_label} | {detail} |")
     lines += [
         "",
         f"Report: [SDK availability]({REPORT_LINK})",
@@ -227,11 +257,17 @@ def main() -> int:
     )
     (args.reports / f"{latest['date']}.md").write_text(markdown, encoding="utf-8")
 
-    label = "all green" if latest["broken_count"] == 0 else f"{latest['broken_count']} broken"
+    if latest.get("check_status") == "error":
+        label = "check failed"
+    elif latest["broken_count"] == 0:
+        label = "all green"
+    else:
+        label = f"{latest['broken_count']} broken"
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write(f"date={latest['date']}\n")
             out.write(f"broken_count={latest['broken_count']}\n")
+            out.write(f"check_status={latest.get('check_status', 'ok')}\n")
             out.write(f"login_status={latest['login']['status']}\n")
             out.write(f"commit_label={label}\n")
     print(f"wrote reports/latest.json, history.json, {latest['date']}.md ({label})")
