@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "date": "2026-12-28",
-  "checked_at": "2026-12-28T10:41:58Z",
+  "checked_at": "2026-12-28T10:43:25Z",
   "schedule": {
     "cron": "30 6 * * *",
     "utc": "06:30 UTC",
@@ -10,10 +10,8 @@
   "check_status": "ok",
   "check_detail": null,
   "live_total": 6,
-  "broken_count": 1,
-  "broken_indices": [
-    "005"
-  ],
+  "broken_count": 0,
+  "broken_indices": [],
   "login": {
     "status": "ok",
     "detail": null
@@ -46,8 +44,8 @@
     {
       "index": "005",
       "name": "Location",
-      "status": "broken",
-      "detail": "create failed: network_error"
+      "status": "passed",
+      "detail": "verified and cleaned up"
     },
     {
       "index": "027",

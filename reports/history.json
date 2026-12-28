@@ -9,10 +9,8 @@
     {
       "date": "2026-12-28",
       "check_status": "ok",
-      "broken_count": 1,
-      "broken_indices": [
-        "005"
-      ],
+      "broken_count": 0,
+      "broken_indices": [],
       "detail": null
     }
   ]
