@@ -46,6 +46,7 @@ def test_emulator_workflow_runs_self_contained_script_with_valid_shell():
     content = script.read_text(encoding="utf-8")
     assert "AETHERION_I_WANT_MY_TCG" not in content
     assert "ANDROID_I_WANT_MY_TCG" in content
+    assert "mkdir -p \"$ANDROID_AVD_HOME\"" in content
     assert "sys.boot_completed" in content
     assert "pm path android" in content
     assert "AETHERION_TEST_USERNAME" in content

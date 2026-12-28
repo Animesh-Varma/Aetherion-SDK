@@ -45,8 +45,13 @@ if [ -z "$AVDMANAGER" ]; then
   exit 1
 fi
 
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$AVDMANAGER" create avd --force -n "$AVD_NAME" \
   --package "$SYSTEM_IMAGE" --device pixel_5 >/dev/null
+if [ ! -f "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini" ]; then
+  echo "AVD creation did not produce $ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini" >&2
+  exit 1
+fi
 printf 'hw.cpu.ncore=2\n' >> "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
 
 echo "Starting Android emulator ($SYSTEM_IMAGE) with software TCG..."
