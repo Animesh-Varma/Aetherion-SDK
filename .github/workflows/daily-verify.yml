@@ -82,11 +82,13 @@ jobs:
         env:
           AETHERION_TEST_USERNAME: ${{ secrets.AETHERION_TEST_USERNAME }}
           AETHERION_TEST_PASSWORD: ${{ secrets.AETHERION_TEST_PASSWORD }}
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 33
           target: google_apis
           arch: x86_64
           profile: pixel_5
+          emulator-boot-timeout: 1800
           disable-animations: true
           script: |
             set -euo pipefail
@@ -126,11 +128,11 @@ jobs:
 
       - name: Build daily reports
         id: report
-        if: always()
+        if: always() && !cancelled()
         run: python3 .github/scripts/verification_report.py --result verification-result.json --reports reports
 
       - name: Upload report artifacts
-        if: always()
+        if: always() && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: daily-verification-report
@@ -141,7 +143,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Add report to job summary
-        if: always()
+        if: always() && !cancelled()
         env:
           REPORT_DATE: ${{ steps.report.outputs.date }}
         run: |
@@ -150,7 +152,7 @@ jobs:
           fi
 
       - name: Commit reports to master
-        if: always()
+        if: always() && !cancelled()
         env:
           REPORT_DATE: ${{ steps.report.outputs.date }}
           REPORT_LABEL: ${{ steps.report.outputs.commit_label }}
@@ -172,7 +174,7 @@ jobs:
           fi
 
       - name: Send alert email when needed
-        if: always()
+        if: always() && !cancelled()
         env:
           AETHERION_NOTIFY_EMAIL: ${{ secrets.AETHERION_NOTIFY_EMAIL }}
           AETHERION_ALERT_SENDER: ${{ secrets.AETHERION_ALERT_SENDER }}
