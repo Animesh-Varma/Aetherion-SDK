@@ -132,8 +132,8 @@ def test_availability_page_lists_119_items_with_only_verified_ticked():
 def test_availability_page_uses_local_assets_and_current_wording():
     html = PAGE_PATH.read_text(encoding="utf-8")
     parser = parse_page()
-    assert [script.get("src") for script in parser.scripts] == ["theme.js", "status.js"]
-    stylesheets = [link.get("href") for link in parser.links if link.get("rel") == "stylesheet"]
+    assert [script.get("src", "").split("?")[0] for script in parser.scripts] == ["theme.js", "status.js"]
+    stylesheets = [link.get("href", "").split("?")[0] for link in parser.links if link.get("rel") == "stylesheet"]
     assert stylesheets == ["style.css"]
     icons = [link.get("href") for link in parser.links if link.get("rel") == "icon"]
     assert icons == ["logo.svg"]
