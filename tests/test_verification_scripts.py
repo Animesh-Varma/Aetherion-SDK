@@ -107,6 +107,31 @@ def test_challenge_html_login_failure_is_check_error_not_item_breakage():
     assert "6 of 6 live-verified items broken" not in md
 
 
+def test_device_network_check_error_keeps_login_ok_and_not_checked():
+    raw = {
+        "schema": 1,
+        "checked_at": "2026-12-28T10:50:00Z",
+        "login_status": "ok",
+        "login_detail": None,
+        "check_status": "error",
+        "check_detail": "device network unavailable during verification",
+        "items": [{"index": "001", "name": "Colour", "status": "broken", "detail": "create failed: network_error"}],
+    }
+    latest = report.build_latest(raw)
+    assert latest["check_status"] == "error"
+    assert latest["check_detail"] == "device network unavailable during verification"
+    assert latest["login"]["status"] == "ok"
+    assert latest["broken_count"] == 0
+    assert latest["broken_indices"] == []
+    assert all(item["status"] == "not_checked" for item in latest["items"])
+    assert alert.should_alert(latest) is True
+    assert "login ok" not in alert.build_body(latest).lower()
+    body = alert.build_body(latest)
+    assert "Sign-in/check failed: device network unavailable during verification" in body
+    assert "no item breakage is implied" in body
+    assert "Broken items:" not in body
+
+
 def test_missing_or_invalid_result_fails_without_writing_reports(tmp_path):
     import pytest
 
@@ -116,6 +141,7 @@ def test_missing_or_invalid_result_fails_without_writing_reports(tmp_path):
         {"checked_at": "2026-12-29T06:30:00Z", "login_status": "ok"},
         {"checked_at": "not-a-date", "login_status": "ok", "items": []},
         {"checked_at": "2026-12-29T06:30:00Z", "login_status": "maybe", "items": []},
+        {"checked_at": "2026-12-29T06:30:00Z", "login_status": "ok", "check_status": "weird", "items": []},
     ):
         with pytest.raises(ValueError):
             report.build_latest(invalid)

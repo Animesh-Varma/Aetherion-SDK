@@ -20,10 +20,13 @@ items are re-checked daily by a private Realme 7 checker dispatched via ntfy by
 `check_status: error` with items `not_checked` and a check-failure alert; items are only marked
 `broken` after a successful sign-in. The workflow makes three dispatch attempts; if the Realme 7
 checker does not respond, the workflow fails, emails an unreachable alert, and leaves reports and
-the page unchanged. When an item breaks or the check/sign-in fails, a Gmail API alert goes to the
-`AETHERION_NOTIFY_EMAIL` secret recipient; an optional `AETHERION_ALERT_SENDER` secret sets the
-From header (otherwise Gmail uses the authenticated account). A missing or invalid harness result
-fails the workflow without writing, committing, or emailing a report.
+the page unchanged. Network-only item failures are retried twice with short backoff (1.5s, 3s)
+before reporting an item broken; if network failures affect most live items (4+ of 6) the run is
+recorded as a check error with items `not_checked` rather than item breakage. When an item breaks
+or the check/sign-in fails, a Gmail API alert goes to the `AETHERION_NOTIFY_EMAIL` secret
+recipient; an optional `AETHERION_ALERT_SENDER` secret sets the From header (otherwise Gmail uses
+the authenticated account). A missing or invalid harness result fails the workflow without
+writing, committing, or emailing a report.
 
 Contact: <animesh_varma@protonmail.com>
 

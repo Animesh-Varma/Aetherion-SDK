@@ -70,6 +70,9 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     raw_login = raw.get("login_status")
     if raw_login not in ("ok", "failed"):
         raise ValueError("verification result has an invalid login_status")
+    raw_check = raw.get("check_status", "ok")
+    if raw_check not in ("ok", "error"):
+        raise ValueError("verification result has an invalid check_status")
     login_status = str(raw_login)
     login_detail: Optional[str] = None
     if isinstance(raw.get("login_detail"), str) and raw["login_detail"].strip():
@@ -88,13 +91,20 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     items_out: List[Dict[str, Any]] = []
     check_status = "ok"
     check_detail: Optional[str] = None
-    if login_status != "ok":
+    if login_status != "ok" or raw_check == "error":
         check_status = "error"
-        reason = login_detail or "login failed"
-        if not reason.lower().startswith(("login failed", "device check failed", "check failed")):
-            reason = f"login failed: {reason}"
-        login_detail = sanitize_detail(reason)
-        check_detail = login_detail
+        if login_status != "ok":
+            reason = login_detail or "login failed"
+            if not reason.lower().startswith(("login failed", "device check failed", "check failed")):
+                reason = f"login failed: {reason}"
+            login_detail = sanitize_detail(reason)
+            check_detail = login_detail
+        else:
+            raw_check_detail = raw.get("check_detail")
+            check_detail = sanitize_detail(
+                raw_check_detail if isinstance(raw_check_detail, str) and raw_check_detail.strip()
+                else "device network unavailable"
+            )
         for idx, name in LIVE_ITEMS:
             items_out.append(
                 {
