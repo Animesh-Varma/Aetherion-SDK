@@ -1,16 +1,22 @@
 <img src="logo.svg" width="72" height="72" alt="Aetherion logo">
 
-# Aetherion SDK
+# AETHERION SDK
 
 **Python SDK, UI schema and plugin contract for Aetherion — an independent, local-first Android client for Instagram.**
 
+![Version](https://img.shields.io/badge/Version-v0.0.1%20Preview-blue?style=flat-square)
+![License: GPL v3](https://img.shields.io/badge/License-GPLv3-green.svg?style=flat-square)
+
 [Aetherion](https://github.com/Animesh-Varma/Aetherion) · [Aetherion-app](https://github.com/Animesh-Varma/Aetherion-app) · [Aetherion-hub](https://github.com/Animesh-Varma/Aetherion-hub) · [SDK availability](https://animesh-varma.github.io/Aetherion-SDK/)
 
-Contact: <animesh_varma@protonmail.com>
+Aetherion SDK is the Python side of Aetherion: the plugin contract, UI schema and local tooling for checking and compiling plugin bundles. The Android app embeds the same source and runs plugins in its restricted Python runtime.
 
+> [!NOTE]
 > **Status:** public v0.0.1 (Hedgehog) preview. Not production-ready. Use a test account and a device you control. **Accounts with 2FA are not currently supported.** Plugins run in-process in the app's embedded Python runtime (Chaquopy) under a **restricted Python sandbox** (AST validation + runtime allowlists). That's an in-process restriction, not OS-process isolation.
 >
 > Aetherion is an independent project, not affiliated with, authorized by, or endorsed by Meta Platforms, Inc. or Instagram. This is an unofficial client and SDK for personal use, provided as-is and at your own risk.
+
+---
 
 ## Install and test
 
@@ -243,5 +249,14 @@ or derivatives must provide corresponding source under the same license and keep
 software comes with no warranty. See <https://www.gnu.org/licenses/gpl-3.0.html>.
 
 Contributions are accepted **inbound=outbound** under GPL-3.0-or-later (no CLA or copyright
-assignment; contributors keep their copyright). Contact:
-<animesh_varma@protonmail.com>.
+assignment; contributors keep their copyright).
+
+---
+
+## Contact
+
+If you have questions, ideas, or want to help:
+
+Email: `animesh_varma@protonmail.com`
+
+**Note:** I am a high school student building this project in my spare time. The SDK, the sandbox and the plugin contract are all an ongoing learning process, so there will be rough edges and mistakes. Contributors, pull requests, plugin ideas and general advice are always more than welcome!
