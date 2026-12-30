@@ -2,7 +2,7 @@
 
 # AETHERION SDK
 
-**Python SDK, UI schema and plugin contract for Aetherion — an independent, local-first Android client for Instagram.**
+**Python SDK, UI schema and plugin contract for Aetherion — an open-source, local-first Instagram client for Android.**
 
 ![Version](https://img.shields.io/badge/Version-v0.0.1%20Preview-blue?style=flat-square)
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-green.svg?style=flat-square)
@@ -31,10 +31,12 @@ python -m pytest
 
 The PyPI package is `aetherion-sdk`. If it isn't there yet, install from source as above.
 
+---
+
 ## Quick start
 
 `AetherionSDK` exposes module namespaces (`notes`, `profile`, `media`, `net`, `feed`, `posts`,
-`stories`, `highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`,
+`stories`, `highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data`,
 `search`, `live`, `misc`, `events`) plus a mock mode for local development:
 
 ```python
@@ -49,6 +51,8 @@ sdk.profile.parse_description(username="example")
 Custom transports implement `aetherion.core.transport.BaseTransport.send(request)` and return
 JSON-compatible response dictionaries. Action envelopes are built by
 `src/aetherion/core/contract.py`.
+
+---
 
 ## Plugin contract
 
@@ -132,6 +136,8 @@ This raises the bar for plugin code and rejects unsafe files with a clear error,
 in-process Python restriction — **not OS-process isolation**, and not a security guarantee
 beyond the host's declared-action and consent enforcement.
 
+---
+
 ## UI schema
 
 `UIBuilder(...).to_schema()` returns `plugin_title`, `plugin_description` and `settings` field
@@ -160,6 +166,8 @@ schema = UIBuilder(
 ).to_schema()
 assert schema["settings"]["text"]["multiline"] is True
 ```
+
+---
 
 ## Example plugins
 
@@ -205,6 +213,8 @@ The compile command's `manifest.json` is local development output and isn't auth
 display or trust. The app's **Add plugin** takes local `.py` sources; compiled `.pyc` bundles
 need an authoritative Hub manifest.
 
+---
+
 ## Daily availability
 
 The SDK availability page tracks protocol items covered by the SDK; the six live-verified items are re-checked daily by a private Realme 7
@@ -212,6 +222,8 @@ checker. Sanitized results live in `reports/` (`latest.json`, `history.json` and
 report). Only a real signed-in run with all six per-item results is published; a failed sign-in,
 device/helper error or missing result never replaces the reports or page, and items are marked
 broken only from a real per-item failure after a successful sign-in.
+
+---
 
 ## Repository layout
 
@@ -230,6 +242,8 @@ reports/           daily availability reports (latest, 31-day history, dated Mar
 .github/           daily Realme 7 dispatch workflow and report/alert scripts
 ```
 
+---
+
 ## Limits
 
 - Early public preview; no production or security guarantees. Plugins run in a restricted
@@ -238,18 +252,6 @@ reports/           daily availability reports (latest, 31-day history, dated Mar
   write-approval rules live in Aetherion-app.
 - No Hub signature or allowlist verification yet; Reviewed just means listed in the Hub.
 - Protocol behaviour and platform rules can change. Use test accounts and devices you control.
-
-## License
-
-Copyright (C) 2026 Animesh Varma.
-
-Licensed under **GPL-3.0-or-later** (see `LICENSE` and `pyproject.toml`). You may use, study,
-modify and redistribute under the GNU General Public License v3.0 or later; distributed copies
-or derivatives must provide corresponding source under the same license and keep notices. The
-software comes with no warranty. See <https://www.gnu.org/licenses/gpl-3.0.html>.
-
-Contributions are accepted **inbound=outbound** under GPL-3.0-or-later (no CLA or copyright
-assignment; contributors keep their copyright).
 
 ---
 
