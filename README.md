@@ -27,9 +27,9 @@ The PyPI package is `aetherion-sdk`. If it isn't there yet, install from source 
 
 ## Quick start
 
-`AetherionSDK` exposes module namespaces (`profile`, `media`, `net`, `feed`, `posts`, `stories`,
-`highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`, `search`,
-`live`, `misc`, `events` and more) plus a mock mode for local development:
+`AetherionSDK` exposes module namespaces (`notes`, `profile`, `media`, `net`, `feed`, `posts`,
+`stories`, `highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`,
+`search`, `live`, `misc`, `events`) plus a mock mode for local development:
 
 ```python
 from aetherion import AetherionSDK
@@ -97,7 +97,7 @@ def run(sdk, options, log=None):
 | `no_step` | Default `false`: the host does automatic read-only native preparation before relevant actions; `true` opts out. |
 
 Plugins run in-process and can only use the host actions and exact network hosts in their
-consent snapshot. Writes need explicit approval for each run. **Reviewed** means the plugin
+consent snapshot. Notes writes need explicit approval for each run. **Reviewed** means the plugin
 is listed in the Aetherion Hub and looked over by Aetherion's maintainer; it isn't a security
 audit. Hub signature/allowlist verification isn't implemented yet.
 
@@ -161,29 +161,29 @@ Example bundles live in `examples/plugins/`; the three user plugins and their RE
 listed in the Aetherion Hub:
 
 - `profile_viewer.py` — **Profile Viewer**: open an Instagram profile you can view inside the app.
-- `set_note.py` — **Set Note**: compose a short status with text, music, location, GIF, style,
-  audience and comments. Text supports newlines.
-- `euterpe.py` — **Euterpe**: keep your status in sync with the currently playing or latest
-  track, with optional matched music. Local now-playing is limited to **user-selected music
-  apps** (`music_apps` app picker; default none) and uses the device media session event-driven
-  with no network wait, gated on audible music playback. If no selected app is playing, the
+- `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
+  audience and comments. Note text supports newlines.
+- `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note, with
+  optional matched music. Local now-playing is limited to **user-selected music apps**
+  (`music_apps` app picker; default none) and uses the device media session event-driven with
+  no network wait, gated on audible music playback. If no selected app is playing, the
   **on-by-default** username-only Last.fm fallback reads `lfm.xiffy.nl`: best-effort live
   now-playing row first (first item without `pubDate`), otherwise the latest scrobbled track;
   lookups are throttled (minimum 8 seconds between requests). When a track is found,
-  `attach_music` (default on) attaches the closest catalogue match to the update; matching is
-  approximate and may attach an unintended or close match, so it can be disabled for text-only
-  updates. Idle updates never attach music. `playing_text` supports `{title}`, `{artist}` and
-  `{album}` (default `Currently listening to {title} — {artist}`). `idle_text` defaults to two
-  lines, `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
-  and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
-  (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
-  (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Plugin logs
-  include the track title/artist when a track is found and the selected app package for local
-  now-playing (never usernames or IDs). A cold auto-sync tick with music apps selected does not
-  write an idle update until playback has been observed or the user runs the plugin manually.
-  Permissions are `media.read`, publish and catalogue-lookup actions, `lfm.xiffy.nl`, storage
-  and `background_work: true`.
-- There is also a small developer fixture alongside the examples.
+  `attach_music` (default on) calls `notes.find_music` and attaches the closest match to
+  `notes.create(music=...)`; matching is approximate and may attach an unintended or close match,
+  so it can be disabled for text-only Notes. Idle Notes never attach music. `playing_text`
+  supports `{title}`, `{artist}` and `{album}` (default `Currently listening to {title} — {artist}`).
+  `idle_text` defaults to two lines, `Not listening to anything right now` followed by
+  `Last listened at {last_listened_at}`, and supports `{last_listened_hm}` (`2 hours 15 mins`,
+  `45 mins`), `{last_listened_mins}` (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and
+  `{last_listened_at_24}` (`3 dec 16:54`); unknown timestamps render `never`. Newlines are
+  preserved. Plugin logs include the track title/artist when a track is found and the selected
+  app package for local now-playing (never usernames or IDs). A cold auto-sync tick with music
+  apps selected does not write an idle Note until playback has been observed or the user runs
+  Update note. Permissions are `media.read`, `notes.create`, `notes.read` (music lookup),
+  `lfm.xiffy.nl`, storage and `background_work: true`.
+- `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling
 
@@ -212,7 +212,7 @@ broken only from a real per-item failure after a successful sign-in.
 ```
 src/aetherion/
 ├─ core/        action contract, transport, events, SDK entry point
-├─ modules/     media, profile, net, feed, posts, stories, dm, ...
+├─ modules/     notes, media, profile, net, feed, posts, stories, dm, ...
 ├─ ui/          UIBuilder and field types
 ├─ plugins/     PluginLogger
 ├─ sandbox.py   restricted AST/runtime sandbox policy
