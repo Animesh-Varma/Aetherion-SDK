@@ -2,7 +2,7 @@
 
 # Aetherion SDK
 
-**Python SDK, UI schema and plugin contract for Aetherion — an independent, local-first Android client for Instagram Notes and profiles.**
+**Python SDK, UI schema and plugin contract for Aetherion — an independent, local-first Android client for Instagram.**
 
 [Aetherion](https://github.com/Animesh-Varma/Aetherion) · [Aetherion-app](https://github.com/Animesh-Varma/Aetherion-app) · [Aetherion-hub](https://github.com/Animesh-Varma/Aetherion-hub) · [SDK availability](https://animesh-varma.github.io/Aetherion-SDK/)
 
@@ -27,17 +27,17 @@ The PyPI package is `aetherion-sdk`. If it isn't there yet, install from source 
 
 ## Quick start
 
-`AetherionSDK` exposes module namespaces (`notes`, `net`, `media`, `profile`, `feed`, `posts`,
-`stories`, `highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`,
-`search`, `live`, `misc`, `events`) plus a mock mode for local development:
+`AetherionSDK` exposes module namespaces (`profile`, `media`, `net`, `feed`, `posts`, `stories`,
+`highlights`, `dm`, `groups`, `suggested_users`, `info`, `account`, `data_fetching`, `search`,
+`live`, `misc`, `events` and more) plus a mock mode for local development:
 
 ```python
 from aetherion import AetherionSDK
 
 sdk = AetherionSDK(mock_mode=True)
-sdk.notes.create(text="Hello from the SDK")
-sdk.notes.parse(scope="inbox_tray")
-sdk.notes.delete(note_id="example-note-id")
+sdk.profile.get_profile(username="example")
+sdk.profile.get_post_count(username="example")
+sdk.profile.parse_description(username="example")
 ```
 
 Custom transports implement `aetherion.core.transport.BaseTransport.send(request)` and return
@@ -53,7 +53,7 @@ from aetherion.plugins import PluginLogger
 from aetherion.ui import StringField, UIBuilder
 
 PLUGIN_PERMISSIONS = {
-    "actions": ["notes.create"],
+    "actions": ["profile.read"],
     "network_domains": [],
     "storage": True,
     "secrets": [],
@@ -65,13 +65,13 @@ def build_ui():
     return UIBuilder(
         title="My Plugin",
         description="Example plugin.",
-        settings={"note": StringField("Note", persistent=True, multiline=True)},
+        settings={"username": StringField("Username", persistent=True)},
     )
 
 def run(sdk, options, log=None):
     logger = PluginLogger(sdk, log)
-    logger("Updating your note...")
-    response = sdk.notes.create(text=str(options.get("note") or "").strip())
+    logger("Looking up profile...")
+    response = sdk.profile.get_profile(username=str(options.get("username") or "").strip())
     return {"ok": response.get("status") == "SUCCESS"}
 ```
 
@@ -89,7 +89,7 @@ def run(sdk, options, log=None):
 
 | Permission | Meaning |
 |---|---|
-| `actions` | Host actions a plugin may call (`notes.read`, `notes.create`, `notes.delete`, `profile.read`, `media.read`). |
+| `actions` | Host actions a plugin may call (for example `profile.read`, `media.read`). |
 | `network_domains` | Exact HTTPS hosts allowed for host-mediated text/JSON reads (no wildcards). |
 | `storage` | Whether the plugin may keep non-ephemeral settings and `misc.memory_save`/`memory_retrieve` values. |
 | `secrets` | Field names the host may store encrypted via Android Keystore and mask in the UI. |
@@ -97,7 +97,7 @@ def run(sdk, options, log=None):
 | `no_step` | Default `false`: the host does automatic read-only native preparation before relevant actions; `true` opts out. |
 
 Plugins run in-process and can only use the host actions and exact network hosts in their
-consent snapshot. Notes writes need explicit approval for each run. **Reviewed** means the plugin
+consent snapshot. Writes need explicit approval for each run. **Reviewed** means the plugin
 is listed in the Aetherion Hub and looked over by Aetherion's maintainer; it isn't a security
 audit. Hub signature/allowlist verification isn't implemented yet.
 
@@ -148,11 +148,11 @@ schema = UIBuilder(
     title="Example",
     description="Demo",
     settings={
-        "note": StringField("Note", description="Line breaks are kept.", multiline=True),
-        "text": StringField("Label", persistent=True),
+        "text": StringField("Label", description="Line breaks are kept.", multiline=True),
+        "name": StringField("Name", persistent=True),
     },
 ).to_schema()
-assert schema["settings"]["note"]["multiline"] is True
+assert schema["settings"]["text"]["multiline"] is True
 ```
 
 ## Example plugins
@@ -161,29 +161,29 @@ Example bundles live in `examples/plugins/`; the three user plugins and their RE
 listed in the Aetherion Hub:
 
 - `profile_viewer.py` — **Profile Viewer**: open an Instagram profile you can view inside the app.
-- `set_note.py` — **Set Note**: compose an Instagram Note with text, music, location, GIF, style,
-  audience and comments. Note text supports newlines.
-- `euterpe.py` — **Euterpe**: share the currently playing or latest track as an Instagram Note,
-  with optional matched music. Local now-playing is limited to **user-selected music apps**
-  (`music_apps` app picker; default none) and uses the device media session event-driven with
-  no network wait, gated on audible music playback. If no selected app is playing, the
+- `set_note.py` — **Set Note**: compose a short status with text, music, location, GIF, style,
+  audience and comments. Text supports newlines.
+- `euterpe.py` — **Euterpe**: keep your status in sync with the currently playing or latest
+  track, with optional matched music. Local now-playing is limited to **user-selected music
+  apps** (`music_apps` app picker; default none) and uses the device media session event-driven
+  with no network wait, gated on audible music playback. If no selected app is playing, the
   **on-by-default** username-only Last.fm fallback reads `lfm.xiffy.nl`: best-effort live
   now-playing row first (first item without `pubDate`), otherwise the latest scrobbled track;
   lookups are throttled (minimum 8 seconds between requests). When a track is found,
-  `attach_music` (default on) calls `notes.find_music` and attaches the closest match to
-  `notes.create(music=...)`; matching is approximate and may attach an unintended or close match,
-  so it can be disabled for text-only Notes. Idle notes never attach music. `playing_text`
-  supports `{title}`, `{artist}` and `{album}` (default `Currently listening to {title} — {artist}`).
-  `idle_text` defaults to two lines, `Not listening to anything right now` followed by
-  `Last listened at {last_listened_at}`, and supports `{last_listened_hm}` (`2 hours 15 mins`,
-  `45 mins`), `{last_listened_mins}` (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and
-  `{last_listened_at_24}` (`3 dec 16:54`); unknown timestamps render `never`. Newlines are
-  preserved. Plugin logs include the track title/artist when a track is found and the selected
-  app package for local now-playing (never usernames or IDs). A cold auto-sync tick with music
-  apps selected does not write an idle note until playback has been observed or the user runs
-  Update note. Permissions are `media.read`, `notes.create`, `notes.read` (music lookup),
-  `lfm.xiffy.nl`, storage and `background_work: true`.
-- `notes_test.py` — developer fixture covering Notes parameters.
+  `attach_music` (default on) attaches the closest catalogue match to the update; matching is
+  approximate and may attach an unintended or close match, so it can be disabled for text-only
+  updates. Idle updates never attach music. `playing_text` supports `{title}`, `{artist}` and
+  `{album}` (default `Currently listening to {title} — {artist}`). `idle_text` defaults to two
+  lines, `Not listening to anything right now` followed by `Last listened at {last_listened_at}`,
+  and supports `{last_listened_hm}` (`2 hours 15 mins`, `45 mins`), `{last_listened_mins}`
+  (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and `{last_listened_at_24}`
+  (`3 dec 16:54`); unknown timestamps render `never`. Newlines are preserved. Plugin logs
+  include the track title/artist when a track is found and the selected app package for local
+  now-playing (never usernames or IDs). A cold auto-sync tick with music apps selected does not
+  write an idle update until playback has been observed or the user runs the plugin manually.
+  Permissions are `media.read`, publish and catalogue-lookup actions, `lfm.xiffy.nl`, storage
+  and `background_work: true`.
+- There is also a small developer fixture alongside the examples.
 
 ### Local plugin tooling
 
@@ -212,7 +212,7 @@ broken only from a real per-item failure after a successful sign-in.
 ```
 src/aetherion/
 ├─ core/        action contract, transport, events, SDK entry point
-├─ modules/     notes, media, profile, net, feed, posts, stories, dm, ...
+├─ modules/     media, profile, net, feed, posts, stories, dm, ...
 ├─ ui/          UIBuilder and field types
 ├─ plugins/     PluginLogger
 ├─ sandbox.py   restricted AST/runtime sandbox policy
