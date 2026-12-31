@@ -88,7 +88,7 @@ def run(sdk, options, log=None):
 - `build_ui()` returns a `UIBuilder` (or compatible schema dict). The host only renders fields
   the plugin declares.
 - `run(sdk, options, log=None)` gets the SDK, option values keyed by field key, and an optional
-  log callback. Return a small JSON-serializable dict, with `ok: false` and an `error` message
+  log callback. Return a JSON-serializable dict, with `ok: false` and an `error` message
   for expected failures. Don't log secrets or personal data.
 - `PLUGIN_PERMISSIONS` must be a top-level literal. The host reads plugin permissions statically
   (AST) before import, so dynamic values are rejected. `PLUGIN_TITLE`, `PLUGIN_VERSION` and
@@ -108,8 +108,9 @@ def run(sdk, options, log=None):
 
 Plugins run in-process and can only use the host actions and exact network hosts in their
 consent snapshot. Notes writes need explicit approval for each run. **Reviewed** means the plugin
-is listed in the Aetherion Hub and looked over by Aetherion's maintainer; it isn't a security
-audit. Hub signature/allowlist verification isn't implemented yet.
+was looked over for safety before listing; it is not a guarantee and does not prevent mistakes or
+negligence by plugin authors or users — always check the permissions a plugin requests and do your
+own diligence. Hub signature/allowlist verification isn't implemented yet.
 
 ### Restricted Python sandbox
 
@@ -213,6 +214,8 @@ The compile command's `manifest.json` is local development output and isn't auth
 display or trust. The app's **Add plugin** takes local `.py` sources; compiled `.pyc` bundles
 need an authoritative Hub manifest.
 
+To list a plugin on the Aetherion Hub, open a pull request to [Aetherion-hub](https://github.com/Animesh-Varma/Aetherion-hub) (preferred — see the [PR template](https://github.com/Animesh-Varma/Aetherion-hub/blob/master/.github/PULL_REQUEST_TEMPLATE.md); contributors are credited on the Hub repository) or use the [Submit a plugin](https://forms.gle/kAtqbz25WWVU88Vt9) form. To report a listed plugin, use [Report a plugin](https://forms.gle/ciwifu6R62FmUgBB7).
+
 ---
 
 ## Daily availability
@@ -250,15 +253,15 @@ reports/           daily availability reports (latest, 31-day history, dated Mar
   in-process Python sandbox, not OS-process isolation.
 - The host enforces declared actions, exact network hosts and consent snapshots; the UI and
   write-approval rules live in Aetherion-app.
-- No Hub signature or allowlist verification yet; Reviewed just means listed in the Hub.
+- No Hub signature or allowlist verification yet; **Reviewed** only means the plugin was looked over for safety before listing — it is not a guarantee, so check permissions and do your own diligence.
 - Protocol behaviour and platform rules can change. Use test accounts and devices you control.
 
 ---
 
 ## Contact
 
-If you have questions, ideas, or want to help:
+Questions, ideas, or just want to say hi? I'd love to hear from you — whether it's a bug, a plugin idea, or just feedback:
 
 Email: `animesh_varma@protonmail.com`
 
-**Note:** I am a high school student building this project in my spare time. The SDK, the sandbox and the plugin contract are all an ongoing learning process, so there will be rough edges and mistakes. Contributors, pull requests, plugin ideas and general advice are always more than welcome!
+**Note:** I am a high school student building this project in my spare time. This is my first real attempt at a client and plugin ecosystem, so it's an ongoing learning process — there will be mistakes and rough edges. Contributors, pull requests, plugin ideas and general advice are always more than welcome!
