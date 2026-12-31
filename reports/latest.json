@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "date": "2026-12-31",
-  "checked_at": "2026-12-31T11:27:12Z",
+  "checked_at": "2026-12-31T11:34:35Z",
   "schedule": {
     "cron": "30 6 * * *",
     "utc": "06:30 UTC",
@@ -18,10 +18,10 @@
   },
   "instagram_reference_version": "460.0.0.45.74",
   "instagram_reference_version_code": "386614055",
-  "instagram_latest_version": null,
-  "instagram_latest_checked_at": null,
-  "instagram_latest_status": "unavailable",
-  "instagram_latest_source": null,
+  "instagram_latest_version": "460.0.0.45.74",
+  "instagram_latest_checked_at": "2026-12-31T11:34:26Z",
+  "instagram_latest_status": "ok",
+  "instagram_latest_source": "uptodown",
   "items": [
     {
       "index": "001",
