@@ -21,6 +21,7 @@ def load_script(name):
 
 report = load_script("verification_report.py")
 alert = load_script("send_alert.py")
+ig_version = load_script("instagram_version.py")
 
 
 def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
@@ -29,10 +30,26 @@ def raw_all_passed(checked_at="2026-12-28T06:30:00Z"):
         "checked_at": checked_at,
         "login_status": "ok",
         "login_detail": None,
+        "instagram_reference_version": "460.0.0.45.74",
+        "instagram_reference_version_code": "386614055",
         "items": [
             {"index": idx, "name": name, "status": "passed", "detail": "verified and cleaned up"}
             for idx, name in report.LIVE_ITEMS
         ],
+    }
+
+
+def version_info(
+    version="460.0.0.45.74",
+    checked_at="2026-12-31T10:00:00Z",
+    status="ok",
+    source="uptodown",
+):
+    return {
+        "instagram_latest_version": version,
+        "instagram_latest_checked_at": checked_at,
+        "instagram_latest_status": status,
+        "instagram_latest_source": source,
     }
 
 
@@ -60,6 +77,8 @@ def login_failure_result(detail="login failed: invalid credentials"):
 def test_realme_workflow_dispatches_and_gates_reports_on_success():
     workflow = (ROOT / ".github" / "workflows" / "daily-verify.yml").read_text(encoding="utf-8")
     assert "python3 .github/scripts/realme_dispatch.py --output verification-result.json" in workflow
+    assert "python3 .github/scripts/instagram_version.py --reports reports --output instagram-version.json" in workflow
+    assert "--version-result instagram-version.json" in workflow
     assert "AETHERION_REALME_REQ_TOPIC" in workflow
     assert "AETHERION_REALME_RESP_TOPIC" in workflow
     assert "steps.dispatch.outcome == 'success'" in workflow
@@ -88,8 +107,200 @@ def test_build_latest_all_passed_and_schedule_fields():
     assert latest["broken_count"] == 0
     assert latest["broken_indices"] == []
     assert latest["login"] == {"status": "ok", "detail": None}
+    assert latest["instagram_reference_version"] == "460.0.0.45.74"
+    assert latest["instagram_reference_version_code"] == "386614055"
+    assert latest["instagram_latest_version"] is None
+    assert latest["instagram_latest_checked_at"] is None
+    assert latest["instagram_latest_status"] == "unavailable"
+    assert latest["instagram_latest_source"] is None
     assert len(latest["items"]) == 6
     assert all(item["status"] == "passed" for item in latest["items"])
+
+
+def test_build_latest_preserves_valid_instagram_version_info():
+    latest = report.build_latest(raw_all_passed(), version_info=version_info())
+    assert latest["instagram_reference_version"] == "460.0.0.45.74"
+    assert latest["instagram_reference_version_code"] == "386614055"
+    assert latest["instagram_latest_version"] == "460.0.0.45.74"
+    assert latest["instagram_latest_checked_at"] == "2026-12-31T10:00:00Z"
+    assert latest["instagram_latest_status"] == "ok"
+    assert latest["instagram_latest_source"] == "uptodown"
+    md = report.render_markdown(latest)
+    assert "Instagram reference: 460.0.0.45.74 (code 386614055)" in md
+    assert "Latest stable verified: 460.0.0.45.74 (checked 2026-12-31, source uptodown)" in md
+
+
+def test_version_metadata_is_validated_and_never_invented():
+    raw = raw_all_passed()
+    raw["instagram_reference_version"] = "460.0.0.45.74 malicious"
+    raw["instagram_reference_version_code"] = "386614055; script"
+    bad_latest = version_info(
+        version="461.0.0.0.115",
+        checked_at="not-a-time",
+        status="ok",
+        source="bad source!",
+    )
+    latest = report.build_latest(raw, version_info=bad_latest)
+    assert latest["instagram_reference_version"] is None
+    assert latest["instagram_reference_version_code"] is None
+    assert latest["instagram_latest_version"] is None
+    assert latest["instagram_latest_checked_at"] is None
+    assert latest["instagram_latest_status"] == "unavailable"
+    assert latest["instagram_latest_source"] is None
+    md = report.render_markdown(latest)
+    assert "Latest stable verified: unknown (source unavailable)" in md
+
+
+def test_markdown_marks_reference_update_planned_and_fallback_status():
+    latest = report.build_latest(
+        raw_all_passed(),
+        version_info=version_info(
+            version="461.0.0.45.74",
+            checked_at="2026-12-30T09:00:00Z",
+            status="unavailable",
+            source="apkmirror",
+        ),
+    )
+    md = report.render_markdown(latest)
+    assert "Instagram reference: 460.0.0.45.74" in md
+    assert "Latest stable verified: 461.0.0.45.74" in md
+    assert "checked 2026-12-30" in md
+    assert "latest check unavailable" in md
+    assert "reference update planned" in md
+
+
+def test_instagram_version_extracts_stable_only_and_avoids_alpha():
+    page = "Instagram 461.0.0.0.115 alpha; Instagram 460.0.0.45.74; older 460.0.0.39.74; 461.0.0.0.82 beta"
+    assert ig_version.extract_latest_stable(page) == "460.0.0.45.74"
+    assert ig_version.extract_latest_stable("only alpha 461.0.0.0.115 here") is None
+    assert ig_version.is_stable_version("460.0.0.45.74")
+    assert not ig_version.is_stable_version("461.0.0.0.115")
+    assert ig_version.normalize_version("460.0.0.45.74") == "460.0.0.45.74"
+    assert ig_version.normalize_version("461.0.0.0.115") is None
+    assert ig_version.normalize_version("460.0.0.45.74;x") is None
+
+
+def test_instagram_version_retries_and_falls_back_in_order():
+    calls = []
+    sleeps = []
+
+    def fetch(url, timeout):
+        calls.append((url, timeout))
+        if "primary.example" in url:
+            raise TimeoutError("down")
+        if "alpha.example" in url:
+            return "461.0.0.0.115 alpha"
+        return "Version 460.0.0.45.74 stable"
+
+    version, source = ig_version.fetch_latest(
+        timeout=5,
+        retries=2,
+        fetch_fn=fetch,
+        sleep_fn=sleeps.append,
+        sources=(
+            ("primary", "https://primary.example/page"),
+            ("alpha", "https://alpha.example/page"),
+            ("fallback", "https://fallback.example/page"),
+        ),
+    )
+    assert (version, source) == ("460.0.0.45.74", "fallback")
+    assert [url for url, _ in calls] == [
+        "https://primary.example/page",
+        "https://primary.example/page",
+        "https://alpha.example/page",
+        "https://alpha.example/page",
+        "https://fallback.example/page",
+    ]
+    assert sleeps == [0.75, 0.75]
+
+
+def test_instagram_version_failure_preserves_last_known_without_inventing():
+    def failing_fetch(url, timeout):
+        raise OSError("network down")
+
+    now = __import__("datetime").datetime(2026, 12, 31, 12, 0, tzinfo=__import__("datetime").timezone.utc)
+    result = ig_version.resolve_version(
+        {
+            "instagram_latest_version": "460.0.0.45.74",
+            "instagram_latest_checked_at": "2026-12-30T10:00:00Z",
+            "instagram_latest_source": "uptodown",
+        },
+        now=now,
+        timeout=1,
+        retries=1,
+        fetch_fn=failing_fetch,
+        sleep_fn=lambda _: None,
+        sources=(("one", "https://one.example"), ("two", "https://two.example")),
+    )
+    assert result == {
+        "instagram_latest_version": "460.0.0.45.74",
+        "instagram_latest_checked_at": "2026-12-30T10:00:00Z",
+        "instagram_latest_status": "unavailable",
+        "instagram_latest_source": "uptodown",
+    }
+    empty = ig_version.resolve_version(
+        {"instagram_latest_version": None, "instagram_latest_checked_at": None, "instagram_latest_source": None},
+        now=now,
+        timeout=1,
+        retries=1,
+        fetch_fn=failing_fetch,
+        sleep_fn=lambda _: None,
+        sources=(("one", "https://one.example"),),
+    )
+    assert empty == {
+        "instagram_latest_version": None,
+        "instagram_latest_checked_at": None,
+        "instagram_latest_status": "unavailable",
+        "instagram_latest_source": None,
+    }
+    ok = ig_version.resolve_version(
+        {},
+        now=now,
+        timeout=1,
+        retries=1,
+        fetch_fn=lambda url, timeout: "460.0.0.45.74",
+        sleep_fn=lambda _: None,
+        sources=(("one", "https://one.example"),),
+    )
+    assert ok == {
+        "instagram_latest_version": "460.0.0.45.74",
+        "instagram_latest_checked_at": "2026-12-31T12:00:00Z",
+        "instagram_latest_status": "ok",
+        "instagram_latest_source": "one",
+    }
+
+
+def test_report_cli_writes_versions_to_latest_history_and_markdown(tmp_path):
+    result = tmp_path / "verification-result.json"
+    result.write_text(json.dumps(raw_all_passed("2026-12-31T10:20:00Z")), encoding="utf-8")
+    version_result = tmp_path / "instagram-version.json"
+    version_result.write_text(json.dumps(version_info()), encoding="utf-8")
+    reports_dir = tmp_path / "reports"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / ".github" / "scripts" / "verification_report.py"),
+            "--result",
+            str(result),
+            "--version-result",
+            str(version_result),
+            "--reports",
+            str(reports_dir),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    latest = json.loads((reports_dir / "latest.json").read_text(encoding="utf-8"))
+    assert latest["instagram_reference_version"] == "460.0.0.45.74"
+    assert latest["instagram_reference_version_code"] == "386614055"
+    assert latest["instagram_latest_version"] == "460.0.0.45.74"
+    assert latest["instagram_latest_checked_at"] == "2026-12-31T10:00:00Z"
+    assert latest["instagram_latest_status"] == "ok"
+    assert latest["instagram_latest_source"] == "uptodown"
+    markdown = (reports_dir / "2026-12-31.md").read_text(encoding="utf-8")
+    assert "Instagram reference: 460.0.0.45.74 (code 386614055)" in markdown
+    assert "Latest stable verified: 460.0.0.45.74 (checked 2026-12-31, source uptodown)" in markdown
 
 
 @pytest.mark.parametrize(

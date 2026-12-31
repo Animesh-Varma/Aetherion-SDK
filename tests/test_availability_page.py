@@ -182,6 +182,14 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert 'id="history-close"' in html
     assert 'id="check-warning"' in html
     assert 'role="alert"' in html
+    assert 'id="ig-versions"' in html
+    assert 'aria-label="Instagram app versions"' in html
+    assert 'id="ig-reference-version"' in html
+    assert 'id="ig-latest-version"' in html
+    assert 'id="ig-latest-checked"' in html
+    assert 'id="ig-version-indicator"' in html
+    assert "Instagram reference" in html
+    assert "Latest stable verified" in html
     assert 'data-summary-verified="notes"' in html
     assert 'data-summary-verified="profile"' in html
     assert 'data-summary-verified="all"' in html
@@ -195,6 +203,14 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert "check_status" in script
     assert "Check failed" in script
     assert "applyCheckError" in script
+    assert "applyVersions" in script
+    assert "instagram_reference_version" in script
+    assert "instagram_latest_version" in script
+    assert "instagram_latest_checked_at" in script
+    assert "instagram_latest_status" in script
+    assert "update planned" in script
+    assert "latest check unavailable" in script
+    assert "awaiting daily report" in script
     assert "no item breakage is implied" in script
     assert "no-store" in script
     assert "Data Fetching" not in script
@@ -221,4 +237,7 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert ".history-badge-error" in css
     assert ".last-checked" in css
     assert ".history-panel" in css
+    assert ".ig-versions" in css
+    assert ".ig-version-indicator" in css
+    assert ".ig-version-indicator-planned" in css
     assert "--broken" in css

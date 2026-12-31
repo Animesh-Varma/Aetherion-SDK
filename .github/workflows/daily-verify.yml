@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: '3.14'
 
+      - name: Check latest stable Instagram version
+        run: python3 .github/scripts/instagram_version.py --reports reports --output instagram-version.json
+
       - name: Dispatch Realme 7 verification
         id: dispatch
         env:
@@ -44,7 +47,7 @@ jobs:
       - name: Build daily reports
         id: report
         if: steps.dispatch.outcome == 'success'
-        run: python3 .github/scripts/verification_report.py --result verification-result.json --reports reports
+        run: python3 .github/scripts/verification_report.py --result verification-result.json --version-result instagram-version.json --reports reports
 
       - name: Upload report artifacts
         if: steps.report.outcome == 'success'
@@ -55,6 +58,7 @@ jobs:
             reports/latest.json
             reports/history.json
             reports/*.md
+            instagram-version.json
           if-no-files-found: warn
 
       - name: Add report to job summary

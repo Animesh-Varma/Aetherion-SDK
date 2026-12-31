@@ -293,6 +293,74 @@ h1 {
   display: none;
 }
 
+.ig-versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ig-version {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ig-version-label {
+  color: var(--muted);
+}
+
+.ig-version-value {
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ig-version-checked {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.ig-version-sep {
+  color: var(--faint);
+}
+
+.ig-version-indicator {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ig-version-indicator-planned {
+  border-color: var(--incoming-border);
+  background: var(--incoming-bg);
+  color: var(--incoming);
+}
+
+.ig-version-indicator[hidden] {
+  display: none;
+}
+
 .links {
   margin: 20px 0 0;
   font-size: 14px;
@@ -908,6 +976,16 @@ button.stat-broken[data-state="broken"]:hover {
   .last-checked {
     border-radius: 14px;
     font-size: 11.5px;
+  }
+
+  .ig-versions {
+    width: 100%;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  .ig-version-sep {
+    display: none;
   }
 
   .history-overlay {

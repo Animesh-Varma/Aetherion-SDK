@@ -27,6 +27,9 @@ LIVE_ITEMS = [
 SCHEDULE = {"cron": "30 6 * * *", "utc": "06:30 UTC", "ist": "12:00 IST"}
 REPORT_LINK = "https://animesh-varma.github.io/Aetherion-SDK/"
 HISTORY_DAYS = 31
+VERSION_RE = re.compile(r"^\d{1,4}(?:\.\d{1,4}){4}$")
+VERSION_CODE_RE = re.compile(r"^\d{1,20}$")
+SOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
 
 def utc_now() -> dt.datetime:
@@ -48,6 +51,60 @@ def sanitize_detail(raw: Any) -> str:
     return text[:200] or "verification failed"
 
 
+def clean_version(raw: Any, *, stable_only: bool = False) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not VERSION_RE.fullmatch(text):
+        return None
+    if stable_only and int(text.split(".")[3]) == 0:
+        return None
+    return text
+
+
+def clean_version_code(raw: Any) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    return text if VERSION_CODE_RE.fullmatch(text) else None
+
+
+def clean_source(raw: Any) -> Optional[str]:
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    return text if SOURCE_RE.fullmatch(text) else None
+
+
+def clean_timestamp(raw: Any) -> Optional[str]:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        parsed = dt.datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return None
+
+
+def normalize_version_info(raw: Any) -> Dict[str, Any]:
+    """Validate/normalize public Instagram version metadata; never invent values."""
+    source = raw if isinstance(raw, dict) else {}
+    latest_version = clean_version(source.get("instagram_latest_version"), stable_only=True)
+    latest_status = source.get("instagram_latest_status")
+    if latest_version is None:
+        latest_status = "unavailable"
+    elif latest_status not in ("ok", "unavailable"):
+        latest_status = "unavailable"
+    return {
+        "instagram_latest_version": latest_version,
+        "instagram_latest_checked_at": clean_timestamp(source.get("instagram_latest_checked_at")),
+        "instagram_latest_status": latest_status,
+        "instagram_latest_source": clean_source(source.get("instagram_latest_source")),
+    }
+
+
 def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
     if isinstance(raw, str) and raw.strip():
         candidate = raw.strip()
@@ -60,7 +117,11 @@ def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
     return now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def build_latest(
+    raw: Any,
+    now: Optional[dt.datetime] = None,
+    version_info: Any = None,
+) -> Dict[str, Any]:
     """Validate and normalize a publishable result; raise ValueError otherwise.
 
     A publishable result requires login_status == "ok", no check error, and exactly
@@ -129,6 +190,7 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         )
 
     broken = [item["index"] for item in items_out if item["status"] == "broken"]
+    versions = normalize_version_info(version_info)
     return {
         "schema": 2,
         "date": checked_at[:10],
@@ -140,6 +202,14 @@ def build_latest(raw: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         "broken_count": len(broken),
         "broken_indices": broken,
         "login": {"status": "ok", "detail": None},
+        "instagram_reference_version": clean_version(raw.get("instagram_reference_version")),
+        "instagram_reference_version_code": clean_version_code(
+            raw.get("instagram_reference_version_code")
+        ),
+        "instagram_latest_version": versions["instagram_latest_version"],
+        "instagram_latest_checked_at": versions["instagram_latest_checked_at"],
+        "instagram_latest_status": versions["instagram_latest_status"],
+        "instagram_latest_source": versions["instagram_latest_source"],
         "items": items_out,
     }
 
@@ -194,6 +264,29 @@ def render_markdown(latest: Dict[str, Any]) -> str:
         summary = f"{broken} of 6 live-verified items broken."
     login = latest["login"]
     login_line = "Login: ok" if login["status"] == "ok" else f"Login: not verified — {login['detail']}"
+    ref_version = latest.get("instagram_reference_version")
+    ref_code = latest.get("instagram_reference_version_code")
+    ref_text = ref_version or "unknown"
+    if ref_version and ref_code:
+        ref_text += f" (code {ref_code})"
+    latest_version = latest.get("instagram_latest_version")
+    if latest_version:
+        latest_text = latest_version
+        details = []
+        latest_checked = latest.get("instagram_latest_checked_at")
+        if latest_checked:
+            details.append(f"checked {latest_checked[:10]}")
+        if latest.get("instagram_latest_status") != "ok":
+            details.append("latest check unavailable")
+        if latest.get("instagram_latest_source"):
+            details.append(f"source {latest.get('instagram_latest_source')}")
+        if details:
+            latest_text += f" ({', '.join(details)})"
+    else:
+        latest_text = "unknown (source unavailable)"
+    version_line = f"Instagram reference: {ref_text} · Latest stable verified: {latest_text}"
+    if ref_version and latest_version and ref_version != latest_version:
+        version_line += " · reference update planned"
     lines = [
         f"# Daily verification — {latest['date']}",
         "",
@@ -202,6 +295,8 @@ def render_markdown(latest: Dict[str, Any]) -> str:
         f"**Summary:** {summary}",
         "",
         login_line,
+        "",
+        version_line,
         "",
         "| Item | Index | Status | Detail |",
         "|---|---|---|---|",
@@ -225,6 +320,7 @@ def render_markdown(latest: Dict[str, Any]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--result", type=Path, default=Path("verification-result.json"))
+    parser.add_argument("--version-result", type=Path, default=Path("instagram-version.json"))
     parser.add_argument("--reports", type=Path, default=Path("reports"))
     parser.add_argument("--now", default="")
     args = parser.parse_args()
@@ -244,9 +340,15 @@ def main() -> int:
             raw = json.loads(args.result.read_text(encoding="utf-8"))
         except Exception:
             raw = None
+    version_info = None
+    if args.version_result.is_file():
+        try:
+            version_info = json.loads(args.version_result.read_text(encoding="utf-8"))
+        except Exception:
+            version_info = None
 
     try:
-        latest = build_latest(raw, now)
+        latest = build_latest(raw, now, version_info)
     except ValueError as error:
         print(f"no report written: {error}", file=sys.stderr)
         return 2

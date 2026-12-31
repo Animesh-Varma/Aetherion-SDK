@@ -121,6 +121,97 @@
     if (el) el.textContent = String(value);
   }
 
+  function cleanVersion(value, stableOnly) {
+    if (typeof value !== "string") return "";
+    var text = value.trim();
+    if (!/^\d{1,4}(?:\.\d{1,4}){4}$/.test(text)) return "";
+    if (stableOnly && Number(text.split(".")[3]) === 0) return "";
+    return text;
+  }
+
+  function formatCheckedDate(raw) {
+    if (typeof raw !== "string") return "";
+    var match = /^(\d{4}-\d{2}-\d{2})/.exec(raw.trim());
+    return match ? match[1] : "";
+  }
+
+  function applyVersions(latest, checkError) {
+    var card = byId("ig-versions");
+    var refEl = byId("ig-reference-version");
+    var latestEl = byId("ig-latest-version");
+    var checkedEl = byId("ig-latest-checked");
+    var indicatorEl = byId("ig-version-indicator");
+    if (!card || !refEl || !latestEl || !checkedEl || !indicatorEl) return;
+    if (!latest || typeof latest !== "object") {
+      card.setAttribute("data-state", "pending");
+      refEl.textContent = "awaiting daily report";
+      latestEl.textContent = "awaiting daily report";
+      checkedEl.textContent = "";
+      indicatorEl.hidden = true;
+      indicatorEl.textContent = "";
+      return;
+    }
+    var reference = cleanVersion(latest.instagram_reference_version, false);
+    var latestVersion = cleanVersion(latest.instagram_latest_version, true);
+    var checked = formatCheckedDate(latest.instagram_latest_checked_at);
+    var status = latest.instagram_latest_status === "ok" ? "ok" : "unavailable";
+    refEl.textContent = reference || "unknown";
+    latestEl.textContent = latestVersion || "unknown";
+    if (checkError) {
+      checkedEl.textContent =
+        latestVersion && checked ? "(last verified " + checked + ")" : "";
+      indicatorEl.textContent = "awaiting successful check";
+      indicatorEl.className = "ig-version-indicator";
+      indicatorEl.setAttribute(
+        "title",
+        "Version details are shown after the next successful daily check."
+      );
+      indicatorEl.hidden = false;
+      card.setAttribute("data-state", "check-error");
+      return;
+    }
+    if (!latestVersion) {
+      checkedEl.textContent = "(source unavailable)";
+    } else if (status !== "ok") {
+      checkedEl.textContent = checked
+        ? "(last verified " + checked + ")"
+        : "(latest check unavailable)";
+    } else {
+      checkedEl.textContent = checked ? "(checked " + checked + ")" : "";
+    }
+    var label = "";
+    var kind = "";
+    if (status !== "ok") {
+      label = "latest check unavailable";
+    } else if (reference && latestVersion && reference !== latestVersion) {
+      label = "update planned";
+      kind = "ig-version-indicator-planned";
+    }
+    if (label) {
+      indicatorEl.textContent = label;
+      indicatorEl.className = "ig-version-indicator" + (kind ? " " + kind : "");
+      indicatorEl.hidden = false;
+      indicatorEl.setAttribute(
+        "title",
+        status !== "ok"
+          ? "The latest-version source was unavailable; showing the last verified value."
+          : "The app's Instagram reference differs from the latest stable version; an update is planned."
+      );
+    } else {
+      indicatorEl.hidden = true;
+      indicatorEl.textContent = "";
+      indicatorEl.className = "ig-version-indicator";
+    }
+    card.setAttribute(
+      "data-state",
+      status !== "ok"
+        ? "stale"
+        : reference && latestVersion && reference === latestVersion
+          ? "matched"
+          : "known"
+    );
+  }
+
   function renderVerifiedCell(cell, counts) {
     if (!cell) return;
     while (cell.firstChild) cell.removeChild(cell.firstChild);
@@ -232,6 +323,7 @@
 
   function applyCheckError(latest) {
     var detail = checkErrorDetail(latest);
+    applyVersions(latest, true);
     var notCheckedMap = {};
     LIVE_INDICES.forEach(function (index) {
       notCheckedMap[index] = { status: "not_checked", detail: detail };
@@ -285,6 +377,7 @@
   }
 
   function applyNoReport() {
+    applyVersions(null, false);
     var pill = byId("last-checked");
     var label = byId("last-checked-text");
     if (pill) {
@@ -312,6 +405,7 @@
       return;
     }
     setWarning(null);
+    applyVersions(latest, false);
     var statusMap = buildStatusMap(latest);
     var overall = countsFor(statusMap, LIVE_INDICES);
     updateLiveItems(statusMap);
