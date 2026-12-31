@@ -124,9 +124,23 @@ def test_availability_page_lists_119_items_with_only_verified_ticked():
     assert by_index["004"]["name"] == "GIF"
     assert by_index["005"]["name"] == "Location"
     assert by_index["027"]["name"] == "Post Count"
-    # Original requirement names stay unchanged.
-    assert by_index["072"]["name"] == "Mimic human"
-    assert by_index["096"]["name"] == "Set human jitter"
+    # Risk-prone legacy labels use neutral, descriptive names.
+    assert by_index["072"]["name"] == "Session pacing"
+    assert by_index["072"]["api"] == "misc.session_pacing"
+    assert by_index["096"]["name"] == "Set request spacing"
+    assert by_index["096"]["api"] == "account.set_request_spacing"
+    assert by_index["097"]["name"] == "Configure rate limit"
+    assert by_index["097"]["api"] == "account.configure_rate_limit"
+    html = PAGE_PATH.read_text(encoding="utf-8")
+    for legacy in (
+        "Mimic human",
+        "misc.mimic_human",
+        "Set human jitter",
+        "account.set_human_jitter",
+        "Suggest rate limit",
+        "account.suggest_rate_limit",
+    ):
+        assert legacy not in html
 
 
 def test_availability_page_uses_local_assets_and_current_wording():

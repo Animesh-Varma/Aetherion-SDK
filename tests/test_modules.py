@@ -89,6 +89,39 @@ def test_net_module_get_json_action():
     assert transport.requests[1]["payload"] == {"query": "synthetic query"}
 
 
+def test_renamed_neutral_actions_and_removed_legacy_methods():
+    from aetherion import AetherionSDK as ATSDK
+    from aetherion.core.transport import BaseTransport
+
+    class RecordingTransport(BaseTransport):
+        def __init__(self):
+            self.requests = []
+
+        def send(self, request):
+            self.requests.append(request)
+            return {
+                "request_id": request.get("request_id"),
+                "status": "SUCCESS",
+                "data": {},
+                "error_message": None,
+            }
+
+    transport = RecordingTransport()
+    sdk = ATSDK(transport=transport)
+    assert sdk.misc.session_pacing(enabled=True)["status"] == "SUCCESS"
+    assert sdk.account.set_request_spacing(enabled=True, intensity="LOW")["status"] == "SUCCESS"
+    assert sdk.account.configure_rate_limit(limit_config={"max_per_hour": 30})["status"] == "SUCCESS"
+
+    assert [(r["action"], r["action_type"], r["payload"]) for r in transport.requests] == [
+        ("misc.session_pacing", "WRITE", {"enabled": True}),
+        ("account.set_request_spacing", "WRITE", {"enabled": True, "intensity": "LOW"}),
+        ("account.configure_rate_limit", "WRITE", {"limit_config": {"max_per_hour": 30}}),
+    ]
+    assert not hasattr(sdk.misc, "mimic_human")
+    assert not hasattr(sdk.account, "set_human_jitter")
+    assert not hasattr(sdk.account, "suggest_rate_limit")
+
+
 def test_net_module_get_text_and_structured_find_music_payloads():
     from aetherion import AetherionSDK as ATSDK
     from aetherion.core.transport import BaseTransport
