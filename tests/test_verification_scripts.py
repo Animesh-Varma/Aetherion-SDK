@@ -214,6 +214,27 @@ def test_instagram_version_retries_and_falls_back_in_order():
     assert sleeps == [0.75, 0.75]
 
 
+def test_instagram_version_decodes_gzip_and_logs_source_failures():
+    compressed = gzip.compress(b"<html>460.0.0.45.74</html>")
+    assert "460.0.0.45.74" in ig_version.decode_body(compressed, "gzip")
+    assert ig_version.decode_body(b"plain", "") == "plain"
+    logs = []
+
+    def failing_fetch(url, timeout):
+        raise OSError("blocked")
+
+    version, source = ig_version.fetch_latest(
+        timeout=1,
+        retries=1,
+        fetch_fn=failing_fetch,
+        sleep_fn=lambda _: None,
+        sources=(("first", "https://first.example"),),
+        log_fn=logs.append,
+    )
+    assert (version, source) == (None, None)
+    assert logs == ["first: OSError: blocked"]
+
+
 def test_instagram_version_failure_preserves_last_known_without_inventing():
     def failing_fetch(url, timeout):
         raise OSError("network down")
