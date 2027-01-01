@@ -26,6 +26,13 @@
       "broken_count": 0,
       "broken_indices": [],
       "detail": null
+    },
+    {
+      "date": "2027-01-01",
+      "check_status": "ok",
+      "broken_count": 0,
+      "broken_indices": [],
+      "detail": null
     }
   ]
 }
