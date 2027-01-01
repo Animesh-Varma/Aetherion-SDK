@@ -2,6 +2,7 @@ import importlib.util
 
 import pytest
 import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -1421,10 +1422,251 @@ def test_euterpe_lastfm_feed_pubdate_sets_last_listened_timestamp():
             "idle_text": "Idle",
         },
     )
-    assert result["ok"] is True and result["playing"] is True
+    assert result["ok"] is True and result["playing"] is False
     expected_ms = int(published.timestamp() * 1000)
     assert memory["last_listened_at_ms"] == expected_ms
     assert actions(transport, "misc.memory_save")[-1]["payload"]["value"] == expected_ms
+    assert actions(transport, "notes.find_music") == []
+    payload = actions(transport, "notes.create")[0]["payload"]
+    assert payload["text"] == "Idle"
+    assert payload["music"] is None
+
+
+def test_euterpe_lastfm_recent_scrobble_updates_idle_last_listened_only():
+    _reset_euterpe_state()
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Kolkata"
+    time.tzset()
+    try:
+        memory = {}
+        published = datetime(2026, 12, 31, 21, 3, 0, tzinfo=timezone.utc)  # 1 Jan 2027, 02:33 IST
+        pub_date = format_datetime(published)
+        logs = []
+
+        def handler(request):
+            action = request["action"]
+            if action == "media.now_playing":
+                return {"playing": False, "media_access": False, "track": None}, "SUCCESS", None
+            if action == "misc.memory_retrieve":
+                return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
+            if action == "misc.memory_save":
+                memory["last_listened_at_ms"] = request["payload"]["value"]
+                return {"saved": True}, "SUCCESS", None
+            if action == "notes.find_music":
+                raise AssertionError("recent scrobble fallback must not attach music")
+            if action == "net.get_text":
+                return {
+                    "text": feed_xml(
+                        artist="Hollow Coves",
+                        title="Be Alright",
+                        pub_date=pub_date,
+                    )
+                }, "SUCCESS", None
+            return {}, "SUCCESS", None
+
+        transport = ScriptedTransport(handler)
+        result = euterpe.run(
+            ATSDK(transport=transport),
+            {
+                "username": "synthetic_user",
+                "playing_text": "Currently listening to {title} — {artist}",
+                "idle_mode": "Text",
+                "idle_text": "Not listening to anything right now\nLast listened at {last_listened_at}",
+                "attach_music": True,
+                "visibility": "Friends",
+            },
+            log=logs.append,
+        )
+        assert result["ok"] is True
+        assert result["playing"] is False
+        assert result["has_music"] is False
+        assert actions(transport, "notes.find_music") == []
+        payload = actions(transport, "notes.create")[0]["payload"]
+        assert payload["text"] == "Not listening to anything right now\nLast listened at 1 jan 2:33 AM"
+        assert "Be Alright" not in payload["text"]
+        assert "Hollow Coves" not in payload["text"]
+        assert "Currently listening" not in payload["text"]
+        assert payload["music"] is None
+        assert memory["last_listened_at_ms"] == int(published.timestamp() * 1000)
+        joined = "\n".join(logs)
+        assert "Latest Last.fm recent scrobble" in joined
+        assert "Be Alright — Hollow Coves" in joined
+        assert "not now playing" in joined
+        assert "synthetic_user" not in joined
+    finally:
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
+
+
+def test_euterpe_lastfm_recent_scrobble_repeated_auto_sync_no_rewrite():
+    _reset_euterpe_state()
+    memory = {}
+    saves = []
+    published = datetime(2026, 12, 31, 21, 3, 0, tzinfo=timezone.utc)
+    feed = {"pub_date": format_datetime(published)}
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            return {"playing": False, "media_access": False, "track": None}, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
+        if action == "misc.memory_save":
+            memory["last_listened_at_ms"] = request["payload"]["value"]
+            saves.append(memory["last_listened_at_ms"])
+            return {"saved": True}, "SUCCESS", None
+        if action == "net.get_text":
+            return {
+                "text": feed_xml(
+                    artist="Hollow Coves",
+                    title="Be Alright",
+                    pub_date=feed["pub_date"],
+                )
+            }, "SUCCESS", None
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "username": "synthetic_user",
+        "idle_mode": "Text",
+        "idle_text": "Not listening to anything right now\nLast listened at {last_listened_at}",
+        "_auto_sync": True,
+    }
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True and first["playing"] is False
+    created = actions(transport, "notes.create")
+    assert len(created) == 1
+    first_text = created[0]["payload"]["text"]
+    assert "Last listened at " in first_text
+    assert "Be Alright" not in first_text
+    assert saves == [int(published.timestamp() * 1000)]
+
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    second = euterpe.run(sdk, options)
+    assert second["ok"] is True
+    assert second.get("skipped") is True
+    assert second["message"] == "Note already up to date."
+    assert len(actions(transport, "notes.create")) == 1
+    assert saves == [int(published.timestamp() * 1000)]
+
+    # A genuinely newer scrobble updates the idle note once with the new timestamp.
+    published = published + timedelta(minutes=5)
+    feed["pub_date"] = format_datetime(published)
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    third = euterpe.run(sdk, options)
+    assert third["ok"] is True
+    assert not third.get("skipped")
+    created = actions(transport, "notes.create")
+    assert len(created) == 2
+    assert created[1]["payload"]["text"] != first_text
+    assert saves[-1] == int(published.timestamp() * 1000)
+
+
+def test_euterpe_static_idle_text_does_not_rewrite_for_timestamp_only_change():
+    _reset_euterpe_state()
+    memory = {}
+    state = {"last_played": 1_800_000_000_000}
+
+    def handler(request):
+        action = request["action"]
+        if action == "media.now_playing":
+            return {
+                "playing": False,
+                "media_access": True,
+                "track": None,
+                "last_played_at_ms": state["last_played"],
+            }, "SUCCESS", None
+        if action == "misc.memory_retrieve":
+            return {"value": memory.get("last_listened_at_ms"), "found": "last_listened_at_ms" in memory}, "SUCCESS", None
+        if action == "misc.memory_save":
+            memory["last_listened_at_ms"] = request["payload"]["value"]
+            return {"saved": True}, "SUCCESS", None
+        if action == "net.get_text":
+            raise AssertionError("confirmed stopped playback must not poll Last.fm")
+        return {}, "SUCCESS", None
+
+    transport = ScriptedTransport(handler)
+    sdk = ATSDK(transport=transport)
+    options = {
+        "music_apps": ["com.example.music"],
+        "lastfm_fallback": False,
+        "idle_mode": "Text",
+        "idle_text": "Taking a break",
+        "_auto_sync": True,
+        "_idle_check": True,
+    }
+    first = euterpe.run(sdk, options)
+    assert first["ok"] is True and first["playing"] is False
+    assert len(actions(transport, "notes.create")) == 1
+
+    state["last_played"] += 120_000
+    euterpe._LAST_LIVE_LOOKUP_AT_MS = 0
+    second = euterpe.run(sdk, options)
+    assert second["ok"] is True
+    assert second.get("skipped") is True
+    assert second["message"] == "Note already up to date."
+    assert len(actions(transport, "notes.create")) == 1
+    assert memory["last_listened_at_ms"] == state["last_played"]
+
+
+def test_lastfm_parser_handles_item_order_and_nowplaying_variants():
+    now_after_scrobble = """<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:lfm="https://www.last.fm/api">
+  <channel>
+    <title>synthetic_user - recent tracks</title>
+    <item>
+      <title>Synthetic Artist - Older Track</title>
+      <pubDate>Sun, 27 Dec 2026 10:00:00 GMT</pubDate>
+      <lfm:artist>Synthetic Artist</lfm:artist>
+      <lfm:track>Older Track</lfm:track>
+    </item>
+    <item>
+      <title>Synthetic Artist - Live Track</title>
+      <lfm:artist>Synthetic Artist</lfm:artist>
+      <lfm:track>Live Track</lfm:track>
+    </item>
+  </channel>
+</rss>"""
+    parsed = euterpe._extract_track(now_after_scrobble, username="synthetic_user")
+    assert parsed["title"] == "Live Track"
+    assert parsed["now_playing"] is True
+    assert parsed["published_at_ms"] is None
+
+    attr_now = """<?xml version="1.0"?>
+<rss version="2.0" xmlns:lfm="https://www.last.fm/api"><channel><title>synthetic_user - recent tracks</title>
+  <item nowPlaying="true">
+    <title>Synthetic Artist - Flagged Track</title>
+    <pubDate>Sun, 27 Dec 2026 10:00:00 GMT</pubDate>
+    <lfm:artist>Synthetic Artist</lfm:artist>
+    <lfm:track>Flagged Track</lfm:track>
+  </item>
+</channel></rss>"""
+    parsed = euterpe._extract_track(attr_now, username="synthetic_user")
+    assert parsed["title"] == "Flagged Track"
+    assert parsed["now_playing"] is True
+    assert parsed["published_at_ms"] is None
+
+    child_now = """<?xml version="1.0"?>
+<rss version="2.0" xmlns:lfm="https://www.last.fm/api"><channel><title>synthetic_user - recent tracks</title>
+  <item>
+    <title>Synthetic Artist - Child Flagged</title>
+    <pubDate>Sun, 27 Dec 2026 10:00:00 GMT</pubDate>
+    <lfm:nowplaying>true</lfm:nowplaying>
+    <lfm:artist>Synthetic Artist</lfm:artist>
+    <lfm:track>Child Flagged</lfm:track>
+  </item>
+</channel></rss>"""
+    parsed = euterpe._extract_track(child_now, username="synthetic_user")
+    assert parsed["title"] == "Child Flagged"
+    assert parsed["now_playing"] is True
+
+    bad_date = euterpe._extract_track(feed_xml(pub_date="not a date"), username="synthetic_user")
+    assert bad_date["now_playing"] is False
+    assert bad_date["published_at_ms"] is None
 
 
 def test_last_listened_wall_clock_formats_12h_and_24h_in_local_timezone():
