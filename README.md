@@ -178,13 +178,15 @@ listed in the Aetherion Hub:
 - `profile_viewer.py` — **Profile Viewer**: open an Instagram profile you can view inside the app.
 - `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
   audience and comments. Note text supports newlines.
-- `euterpe.py` — **Euterpe**: share the currently playing or latest track as a Note, with
-  optional matched music. Local now-playing is limited to **user-selected music apps**
-  (`music_apps` app picker; default none) and uses the device media session event-driven with
-  no network wait, gated on audible music playback. If no selected app is playing, the
-  **on-by-default** username-only Last.fm fallback reads `lfm.xiffy.nl`: best-effort live
-  now-playing row first (first item without `pubDate`), otherwise the latest scrobbled track;
-  lookups are throttled (minimum 8 seconds between requests). When a track is found,
+- `euterpe.py` — **Euterpe**: share the currently playing track as a Note, or an idle Note
+  with when you last listened, with optional matched music. Local now-playing is limited to
+  **user-selected music apps** (`music_apps` app picker; default none) and uses the device media
+  session event-driven with no network wait, gated on audible music playback. If no selected app
+  is playing, the **on-by-default** username-only Last.fm fallback reads `lfm.xiffy.nl`: a live
+  now-playing row (no `pubDate`) counts as playing. A recent scrobble (with `pubDate`) is not a
+  playing track — it only updates the stored last-listened time for the idle Note and never
+  updates `playing_text` or attaches music. Lookups are throttled (minimum 8 seconds between
+  requests). When a track is found,
   `attach_music` (default on) calls `notes.find_music` and attaches the closest match to
   `notes.create(music=...)`; matching is approximate and may attach an unintended or close match,
   so it can be disabled for text-only Notes. Idle Notes never attach music. `playing_text`
