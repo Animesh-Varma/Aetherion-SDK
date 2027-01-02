@@ -29,7 +29,7 @@ python -m pip install -e .
 python -m pytest
 ```
 
-The PyPI package is `aetherion-sdk`. If it isn't there yet, install from source as above.
+The PyPI package is `aetherion-sdk`. You can also install from source as above.
 
 ---
 
@@ -222,9 +222,9 @@ To list a plugin on the Aetherion Hub, open a pull request to [Aetherion-hub](ht
 
 ## Daily availability
 
-The SDK availability page tracks protocol items covered by the SDK; the six live-verified items are re-checked daily by a private Realme 7
+The SDK availability page tracks protocol items covered by the SDK; the current live-verified items are re-checked daily by a private device
 checker. Sanitized results live in `reports/` (`latest.json`, `history.json` and a dated Markdown
-report). Only a real signed-in run with all six per-item results is published; a failed sign-in,
+report). Only a real signed-in run with all per-item results is published; a failed sign-in,
 device/helper error or missing result never replaces the reports or page, and items are marked
 broken only from a real per-item failure after a successful sign-in.
 
@@ -244,7 +244,7 @@ examples/plugins/  example plugins and developer fixture
 tests/             pytest suite
 index.html, style.css, theme.js, status.js  static SDK availability page
 reports/           daily availability reports (latest, 31-day history, dated Markdown)
-.github/           daily Realme 7 dispatch workflow and report/alert scripts
+.github/           daily device dispatch workflow and report/alert scripts
 ```
 
 ---
@@ -262,7 +262,7 @@ reports/           daily availability reports (latest, 31-day history, dated Mar
 
 ## Contact
 
-Have something to say!
+Have something to say?
 
 Email: `animesh_varma@protonmail.com`
 
