@@ -183,11 +183,23 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert 'id="check-warning"' in html
     assert 'role="alert"' in html
     assert 'id="ig-versions"' in html
-    assert 'aria-label="Instagram app versions"' in html
+    assert '<button type="button" class="ig-versions" id="ig-versions"' in html
+    assert 'aria-haspopup="dialog"' in html
+    assert 'aria-controls="version-history-panel"' in html
+    assert 'aria-expanded="false"' in html
+    assert 'title="View Instagram version history"' in html
+    assert "View Instagram version history" in html
     assert 'id="ig-reference-version"' in html
     assert 'id="ig-latest-version"' in html
     assert 'id="ig-latest-checked"' in html
     assert 'id="ig-version-indicator"' in html
+    assert 'id="version-history-overlay" hidden' in html
+    assert 'id="version-history-panel"' in html
+    assert 'id="version-history-close"' in html
+    assert 'id="version-history-body"' in html
+    assert 'id="version-history-title"' in html
+    assert 'id="version-history-desc"' in html
+    assert html.count('aria-modal="true"') >= 2
     assert "Instagram reference" in html
     assert "Latest stable verified" in html
     assert 'data-summary-verified="notes"' in html
@@ -212,6 +224,19 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert "latest check unavailable" in script
     assert "awaiting daily report" in script
     assert "no item breakage is implied" in script
+    assert "renderVersionHistory" in script
+    assert "classifyVersionDay" in script
+    assert "version-history-overlay" in script
+    assert "version-history-panel" in script
+    assert "version-history-close" in script
+    assert "Update available" in script
+    assert "Up to date" in script
+    assert "Not recorded" in script
+    assert "Check unavailable" in script
+    assert "reference update planned" in script
+    assert "has-overflow" in script
+    assert "aria-expanded" in script
+    assert "tagName !== \"BUTTON\"" in script
     assert "no-store" in script
     assert "Data Fetching" not in script
     assert "http://" not in script and "https://" not in script
@@ -238,6 +263,19 @@ def test_availability_page_has_dynamic_status_and_history_ui():
     assert ".last-checked" in css
     assert ".history-panel" in css
     assert ".ig-versions" in css
+    assert ".ig-versions:hover" in css
+    assert ".ig-versions:focus-visible" in css
     assert ".ig-version-indicator" in css
     assert ".ig-version-indicator-planned" in css
+    assert ".sr-only" in css
+    assert ".history-list.has-overflow" in css
+    assert "max-height: 205px" in css
+    assert ".history-list.version-history-list.has-overflow" in css
+    assert "max-height: 320px" in css
+    assert "overflow-y: auto" in css
+    assert ".history-badge-update" in css
+    assert ".history-badge-uptodate" in css
+    assert ".history-badge-unrecorded" in css
+    assert ".history-badge-unavailable" in css
+    assert ".version-day-detail" in css
     assert "--broken" in css

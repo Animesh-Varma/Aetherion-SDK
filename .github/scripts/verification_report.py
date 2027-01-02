@@ -105,6 +105,26 @@ def normalize_version_info(raw: Any) -> Dict[str, Any]:
     }
 
 
+def normalize_history_versions(raw: Any) -> Dict[str, Any]:
+    """Preserve only sanitized public version metadata for a history day."""
+    source = raw if isinstance(raw, dict) else {}
+    latest_version = clean_version(source.get("instagram_latest_version"), stable_only=True)
+    status = source.get("instagram_latest_status")
+    if status not in ("ok", "unavailable"):
+        status = None
+    if latest_version is None and status == "ok":
+        status = None
+    return {
+        "instagram_reference_version": clean_version(source.get("instagram_reference_version")),
+        "instagram_latest_version": latest_version,
+        "instagram_latest_checked_at": clean_timestamp(
+            source.get("instagram_latest_checked_at")
+        ),
+        "instagram_latest_status": status,
+        "instagram_latest_source": clean_source(source.get("instagram_latest_source")),
+    }
+
+
 def normalize_checked_at(raw: Any, now: dt.datetime) -> str:
     if isinstance(raw, str) and raw.strip():
         candidate = raw.strip()
@@ -241,6 +261,7 @@ def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
                             str(x) for x in (day.get("broken_indices") or [])
                         ],
                         "detail": detail,
+                        **normalize_history_versions(day),
                     }
         except Exception:
             days = {}
@@ -250,9 +271,10 @@ def update_history(path: Path, latest: Dict[str, Any]) -> Dict[str, Any]:
         "broken_count": latest["broken_count"],
         "broken_indices": list(latest["broken_indices"]),
         "detail": latest.get("check_detail"),
+        **normalize_history_versions(latest),
     }
     ordered = sorted(days.values(), key=lambda day: day["date"])[-HISTORY_DAYS:]
-    return {"schema": 2, "schedule": dict(SCHEDULE), "days": ordered}
+    return {"schema": 3, "schedule": dict(SCHEDULE), "days": ordered}
 
 
 def render_markdown(latest: Dict[str, Any]) -> str:

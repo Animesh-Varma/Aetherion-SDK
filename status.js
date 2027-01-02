@@ -473,13 +473,25 @@
           return String(index);
         });
       }
+      var referenceVersion = cleanVersion(day.instagram_reference_version, false);
+      var latestVersion = cleanVersion(day.instagram_latest_version, true);
+      var latestChecked = formatCheckedDate(day.instagram_latest_checked_at);
+      var latestStatus = "";
+      if (latestVersion) {
+        latestStatus =
+          day.instagram_latest_status === "unavailable" ? "unavailable" : "ok";
+      }
       days.push({
         date: day.date,
         checkStatus: day.check_status === "error" ? "error" : "ok",
         detail:
           typeof day.detail === "string" && day.detail ? day.detail : "",
         brokenCount: count,
-        brokenIndices: indices
+        brokenIndices: indices,
+        referenceVersion: referenceVersion,
+        latestVersion: latestVersion,
+        latestChecked: latestChecked,
+        latestStatus: latestStatus
       });
     });
     days.sort(function (a, b) {
@@ -571,6 +583,150 @@
       }
       list.appendChild(item);
     });
+    if (days.length > 5) {
+      list.className = "history-list has-overflow";
+      list.setAttribute("tabindex", "0");
+      list.setAttribute("aria-label", "Scrollable broken live item history");
+    }
+    body.appendChild(list);
+  }
+
+  function classifyVersionDay(day) {
+    if (day.checkStatus === "error") {
+      return { key: "error", label: "Check failed" };
+    }
+    if (!day.referenceVersion || (!day.latestVersion && !day.referenceVersion)) {
+      return { key: "unrecorded", label: "Not recorded" };
+    }
+    if (!day.latestVersion || day.latestStatus !== "ok") {
+      return { key: "unavailable", label: "Check unavailable" };
+    }
+    if (day.referenceVersion === day.latestVersion) {
+      return { key: "uptodate", label: "Up to date" };
+    }
+    return { key: "update", label: "Update available" };
+  }
+
+  function versionDaySummary(day) {
+    var parts = [];
+    if (day.referenceVersion) {
+      parts.push("Reference " + day.referenceVersion);
+    }
+    if (day.latestVersion) {
+      var latest = "Latest stable " + day.latestVersion;
+      if (day.latestStatus === "ok" && day.latestChecked) {
+        latest += " (checked " + day.latestChecked + ")";
+      } else if (day.latestStatus === "unavailable") {
+        latest += " (check unavailable)";
+      }
+      parts.push(latest);
+    }
+    return parts.join(" · ");
+  }
+
+  function appendVersionDetail(item, text) {
+    var detail = document.createElement("span");
+    detail.className = "history-indices version-day-detail";
+    detail.textContent = text;
+    item.appendChild(detail);
+  }
+
+  function renderVersionHistory() {
+    var body = byId("version-history-body");
+    var desc = byId("version-history-desc");
+    if (!body) return;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    var days = normalizeDays(historyData).reverse();
+    if (days.length === 0) {
+      if (desc) {
+        desc.textContent =
+          "Daily checks of the Instagram reference version against the latest stable version.";
+      }
+      var empty = document.createElement("p");
+      empty.className = "history-empty";
+      empty.textContent =
+        "No version history yet. It will appear after the first daily check.";
+      body.appendChild(empty);
+      return;
+    }
+
+    var rows = days.map(function (day) {
+      return { day: day, state: classifyVersionDay(day) };
+    });
+    var updateDays = 0;
+    var upToDateDays = 0;
+    rows.forEach(function (row) {
+      if (row.state.key === "update") updateDays += 1;
+      else if (row.state.key === "uptodate") upToDateDays += 1;
+    });
+    if (desc) {
+      desc.textContent =
+        "Daily checks of the Instagram reference version against the latest stable version · " +
+        isPlural(days.length, "day") +
+        " recorded · " +
+        isPlural(updateDays, "day") +
+        " update available · " +
+        isPlural(upToDateDays, "day") +
+        " up to date";
+    }
+
+    var list = document.createElement("ul");
+    list.className = "history-list version-history-list";
+    rows.forEach(function (row) {
+      var day = row.day;
+      var state = row.state;
+      var item = document.createElement("li");
+      item.className = "history-day version-day";
+      item.setAttribute("data-date", day.date);
+      item.setAttribute("data-version-status", state.key);
+
+      var date = document.createElement("span");
+      date.className = "history-date";
+      date.textContent = formatDate(day.date);
+      item.appendChild(date);
+
+      var badge = document.createElement("span");
+      badge.className = "history-badge history-badge-" + state.key;
+      badge.textContent = state.label;
+      item.appendChild(badge);
+
+      if (state.key === "error") {
+        var summary = versionDaySummary(day);
+        appendVersionDetail(
+          item,
+          (day.detail || "Daily check failed; version update not evaluated.") +
+            (summary ? " · " + summary : "")
+        );
+      } else if (state.key === "unrecorded") {
+        var partial = versionDaySummary(day);
+        appendVersionDetail(
+          item,
+          partial
+            ? "Version reference not recorded · " + partial
+            : "Version data not recorded for this day."
+        );
+      } else if (state.key === "unavailable") {
+        var unavailable =
+          "Reference " + day.referenceVersion + " · Latest stable check unavailable";
+        if (day.latestVersion) {
+          unavailable += " (last verified " + day.latestVersion + ")";
+        }
+        appendVersionDetail(item, unavailable);
+      } else {
+        var detailText = versionDaySummary(day);
+        if (state.key === "update") {
+          detailText += " · reference update planned";
+        }
+        appendVersionDetail(item, detailText);
+      }
+      list.appendChild(item);
+    });
+    if (rows.length > 5) {
+      list.className = "history-list version-history-list has-overflow";
+      list.setAttribute("tabindex", "0");
+      list.setAttribute("aria-label", "Scrollable Instagram version history");
+    }
     body.appendChild(list);
   }
 
@@ -584,77 +740,140 @@
     });
   }
 
-  function closeHistory() {
-    var overlay = byId("history-overlay");
-    var trigger = byId("broken-trigger");
-    if (!overlay || overlay.hidden) return;
-    overlay.hidden = true;
-    document.documentElement.classList.remove("history-open");
-    if (trigger) trigger.setAttribute("aria-expanded", "false");
-    if (lastFocused && typeof lastFocused.focus === "function") {
-      lastFocused.focus();
-    } else if (trigger) {
-      trigger.focus();
+  var activeDialog = null;
+  var HISTORY_DIALOG = {
+    overlayId: "history-overlay",
+    panelId: "history-panel",
+    triggerId: "broken-trigger",
+    closeId: "history-close",
+    render: renderHistory
+  };
+  var VERSION_HISTORY_DIALOG = {
+    overlayId: "version-history-overlay",
+    panelId: "version-history-panel",
+    triggerId: "ig-versions",
+    closeId: "version-history-close",
+    render: renderVersionHistory
+  };
+
+  function dialogParts(config) {
+    return {
+      overlay: byId(config.overlayId),
+      panel: byId(config.panelId),
+      trigger: byId(config.triggerId),
+      closeButton: byId(config.closeId)
+    };
+  }
+
+  function closeDialog(config, restoreFocus) {
+    var parts = dialogParts(config);
+    if (!parts.overlay || parts.overlay.hidden) return;
+    parts.overlay.hidden = true;
+    if (parts.trigger) parts.trigger.setAttribute("aria-expanded", "false");
+    if (activeDialog === config) activeDialog = null;
+    var anyOpen = false;
+    [HISTORY_DIALOG, VERSION_HISTORY_DIALOG].forEach(function (candidate) {
+      var overlay = byId(candidate.overlayId);
+      if (overlay && !overlay.hidden) anyOpen = true;
+    });
+    if (!anyOpen) document.documentElement.classList.remove("history-open");
+    if (restoreFocus) {
+      if (lastFocused && typeof lastFocused.focus === "function") {
+        lastFocused.focus();
+      } else if (parts.trigger) {
+        parts.trigger.focus();
+      }
+      lastFocused = null;
     }
-    lastFocused = null;
+  }
+
+  function openDialog(config) {
+    var parts = dialogParts(config);
+    if (!parts.overlay || !parts.panel) return;
+    if (activeDialog && activeDialog !== config) {
+      closeDialog(activeDialog, false);
+    }
+    lastFocused = document.activeElement;
+    config.render();
+    parts.overlay.hidden = false;
+    document.documentElement.classList.add("history-open");
+    if (parts.trigger) parts.trigger.setAttribute("aria-expanded", "true");
+    activeDialog = config;
+    if (parts.closeButton) {
+      parts.closeButton.focus();
+    } else {
+      parts.panel.focus();
+    }
+  }
+
+  function closeHistory() {
+    closeDialog(HISTORY_DIALOG, true);
   }
 
   function openHistory() {
-    var overlay = byId("history-overlay");
-    var panel = byId("history-panel");
-    var trigger = byId("broken-trigger");
-    if (!overlay || !panel) return;
-    lastFocused = document.activeElement;
-    renderHistory();
-    overlay.hidden = false;
-    document.documentElement.classList.add("history-open");
-    if (trigger) trigger.setAttribute("aria-expanded", "true");
-    var closeButton = byId("history-close");
-    if (closeButton) {
-      closeButton.focus();
-    } else {
-      panel.focus();
-    }
+    openDialog(HISTORY_DIALOG);
   }
 
-  function wireDialog() {
-    var overlay = byId("history-overlay");
-    var panel = byId("history-panel");
-    var trigger = byId("broken-trigger");
-    var closeButton = byId("history-close");
-    if (!overlay || !panel || !trigger) return;
+  function closeVersionHistory() {
+    closeDialog(VERSION_HISTORY_DIALOG, true);
+  }
 
-    trigger.addEventListener("click", function () {
-      if (overlay.hidden) {
-        openHistory();
+  function openVersionHistory() {
+    openDialog(VERSION_HISTORY_DIALOG);
+  }
+
+  function wireDialog(config) {
+    var parts = dialogParts(config);
+    if (!parts.overlay || !parts.panel || !parts.trigger) return;
+    parts.trigger.addEventListener("click", function () {
+      if (parts.overlay.hidden) {
+        openDialog(config);
       } else {
-        closeHistory();
+        closeDialog(config, true);
       }
     });
-    if (closeButton) {
-      closeButton.addEventListener("click", closeHistory);
+    if (parts.trigger.tagName !== "BUTTON") {
+      parts.trigger.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          if (parts.overlay.hidden) openDialog(config);
+          else closeDialog(config, true);
+        }
+      });
     }
-    overlay.addEventListener("click", function (event) {
-      if (event.target === overlay) closeHistory();
+    if (parts.closeButton) {
+      parts.closeButton.addEventListener("click", function () {
+        closeDialog(config, true);
+      });
+    }
+    parts.overlay.addEventListener("click", function (event) {
+      if (event.target === parts.overlay) closeDialog(config, true);
     });
+  }
+
+  function wireDialogs() {
+    wireDialog(HISTORY_DIALOG);
+    wireDialog(VERSION_HISTORY_DIALOG);
     document.addEventListener("keydown", function (event) {
-      if (overlay.hidden) return;
+      if (!activeDialog) return;
+      var parts = dialogParts(activeDialog);
+      if (!parts.overlay || parts.overlay.hidden) return;
       if (event.key === "Escape" || event.key === "Esc") {
         event.preventDefault();
-        closeHistory();
+        closeDialog(activeDialog, true);
         return;
       }
       if (event.key === "Tab") {
-        var focusable = focusableIn(panel);
+        var focusable = focusableIn(parts.panel);
         if (focusable.length === 0) {
           event.preventDefault();
-          panel.focus();
+          parts.panel.focus();
           return;
         }
         var first = focusable[0];
         var last = focusable[focusable.length - 1];
         var active = document.activeElement;
-        if (event.shiftKey && (active === first || active === panel)) {
+        if (event.shiftKey && (active === first || active === parts.panel)) {
           event.preventDefault();
           last.focus();
         } else if (!event.shiftKey && active === last) {
@@ -681,7 +900,7 @@
   }
 
   function init() {
-    wireDialog();
+    wireDialogs();
     var latestPromise = fetchJson(LATEST_URL);
     var historyPromise = fetchJson(HISTORY_URL);
     Promise.all([latestPromise, historyPromise]).then(function (results) {
@@ -697,6 +916,8 @@
       }
       var overlay = byId("history-overlay");
       if (overlay && !overlay.hidden) renderHistory();
+      var versionOverlay = byId("version-history-overlay");
+      if (versionOverlay && !versionOverlay.hidden) renderVersionHistory();
     });
   }
 

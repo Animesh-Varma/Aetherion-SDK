@@ -313,6 +313,13 @@ def test_report_cli_writes_versions_to_latest_history_and_markdown(tmp_path):
     )
     assert proc.returncode == 0, proc.stderr
     latest = json.loads((reports_dir / "latest.json").read_text(encoding="utf-8"))
+    history = json.loads((reports_dir / "history.json").read_text(encoding="utf-8"))
+    assert history["schema"] == 3
+    assert history["days"][-1]["instagram_reference_version"] == "460.0.0.45.74"
+    assert history["days"][-1]["instagram_latest_version"] == "460.0.0.45.74"
+    assert history["days"][-1]["instagram_latest_checked_at"] == "2026-12-31T10:00:00Z"
+    assert history["days"][-1]["instagram_latest_status"] == "ok"
+    assert history["days"][-1]["instagram_latest_source"] == "uptodown"
     assert latest["instagram_reference_version"] == "460.0.0.45.74"
     assert latest["instagram_reference_version_code"] == "386614055"
     assert latest["instagram_latest_version"] == "460.0.0.45.74"
@@ -423,6 +430,7 @@ def test_history_preserves_31_days_and_replaces_same_date_without_duplicates(tmp
     path = tmp_path / "history.json"
     first = report.build_latest(raw_all_passed("2026-12-28T06:30:00Z"))
     history = report.update_history(path, first)
+    assert history["schema"] == 3
     assert history["days"] == [
         {
             "date": "2026-12-28",
@@ -430,6 +438,11 @@ def test_history_preserves_31_days_and_replaces_same_date_without_duplicates(tmp
             "broken_count": 0,
             "broken_indices": [],
             "detail": None,
+            "instagram_reference_version": "460.0.0.45.74",
+            "instagram_latest_version": None,
+            "instagram_latest_checked_at": None,
+            "instagram_latest_status": "unavailable",
+            "instagram_latest_source": None,
         }
     ]
     path.write_text(json.dumps(history), encoding="utf-8")
@@ -457,6 +470,109 @@ def test_history_preserves_31_days_and_replaces_same_date_without_duplicates(tmp
     history = report.update_history(path, green)
     matching = [day for day in history["days"] if day["date"] == "2026-12-28"]
     assert len(matching) == 1 and matching[0]["broken_count"] == 0
+
+
+def test_history_persists_version_fields_and_handles_legacy_entries(tmp_path):
+    path = tmp_path / "history.json"
+    legacy = {
+        "schema": 2,
+        "schedule": {"cron": "30 6 * * *", "utc": "06:30 UTC", "ist": "12:00 IST"},
+        "days": [
+            {
+                "date": "2026-12-30",
+                "check_status": "error",
+                "broken_count": 0,
+                "broken_indices": [],
+                "detail": "helper timeout",
+            },
+            {
+                "date": "2026-12-29",
+                "check_status": "ok",
+                "broken_count": 0,
+                "broken_indices": [],
+                "detail": None,
+                "instagram_reference_version": "bad version",
+                "instagram_latest_version": "461.0.0.0.115",
+                "instagram_latest_checked_at": "not-a-time",
+                "instagram_latest_status": "ok",
+                "instagram_latest_source": "bad source!",
+            },
+        ],
+    }
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    latest = report.build_latest(
+        raw_all_passed("2027-01-01T15:14:44Z"),
+        version_info=version_info(
+            version="461.0.0.2.166",
+            checked_at="2027-01-01T15:14:29Z",
+            status="ok",
+            source="uptodown",
+        ),
+    )
+    history = report.update_history(path, latest)
+    assert history["schema"] == 3
+    by_date = {day["date"]: day for day in history["days"]}
+    assert by_date["2026-12-30"]["check_status"] == "error"
+    assert by_date["2026-12-30"]["detail"] == "helper timeout"
+    for field in (
+        "instagram_reference_version",
+        "instagram_latest_version",
+        "instagram_latest_checked_at",
+        "instagram_latest_status",
+        "instagram_latest_source",
+    ):
+        assert by_date["2026-12-30"][field] is None
+        assert by_date["2026-12-29"][field] is None
+    assert by_date["2027-01-01"] == {
+        "date": "2027-01-01",
+        "check_status": "ok",
+        "broken_count": 0,
+        "broken_indices": [],
+        "detail": None,
+        "instagram_reference_version": "460.0.0.45.74",
+        "instagram_latest_version": "461.0.0.2.166",
+        "instagram_latest_checked_at": "2027-01-01T15:14:29Z",
+        "instagram_latest_status": "ok",
+        "instagram_latest_source": "uptodown",
+    }
+    path.write_text(json.dumps(history), encoding="utf-8")
+    unavailable = report.build_latest(
+        raw_all_passed("2027-01-01T16:00:00Z"),
+        version_info=version_info(
+            version="461.0.0.2.166",
+            checked_at="2027-01-01T15:14:29Z",
+            status="unavailable",
+            source="uptodown",
+        ),
+    )
+    updated = report.update_history(path, unavailable)
+    day = next(entry for entry in updated["days"] if entry["date"] == "2027-01-01")
+    assert day["instagram_latest_version"] == "461.0.0.2.166"
+    assert day["instagram_latest_status"] == "unavailable"
+    assert len([entry for entry in updated["days"] if entry["date"] == "2027-01-01"]) == 1
+
+
+def test_repo_history_backfill_contains_authoritative_versions():
+    history = json.loads((ROOT / "reports" / "history.json").read_text(encoding="utf-8"))
+    assert history["schema"] == 3
+    by_date = {day["date"]: day for day in history["days"]}
+    jan1 = by_date["2027-01-01"]
+    assert jan1["instagram_reference_version"] == "460.0.0.45.74"
+    assert jan1["instagram_latest_version"] == "461.0.0.2.166"
+    assert jan1["instagram_latest_checked_at"] == "2027-01-01T15:14:29Z"
+    assert jan1["instagram_latest_status"] == "ok"
+    assert jan1["instagram_latest_source"] == "uptodown"
+    dec31 = by_date["2026-12-31"]
+    assert dec31["instagram_reference_version"] == "460.0.0.45.74"
+    assert dec31["instagram_latest_version"] == "460.0.0.45.74"
+    assert dec31["instagram_latest_checked_at"] == "2026-12-31T14:48:25Z"
+    assert dec31["instagram_latest_status"] == "ok"
+    for date in ("2026-12-28", "2026-12-30"):
+        older = by_date[date]
+        assert older["instagram_reference_version"] is None
+        assert older["instagram_latest_version"] is None
+        assert older["instagram_latest_checked_at"] is None
+        assert older["instagram_latest_status"] is None
 
 
 def test_alert_policy_subject_body_and_gmail_encoding():

@@ -1,5 +1,5 @@
 {
-  "schema": 2,
+  "schema": 3,
   "schedule": {
     "cron": "30 6 * * *",
     "utc": "06:30 UTC",
@@ -11,28 +11,48 @@
       "check_status": "ok",
       "broken_count": 0,
       "broken_indices": [],
-      "detail": null
+      "detail": null,
+      "instagram_reference_version": null,
+      "instagram_latest_version": null,
+      "instagram_latest_checked_at": null,
+      "instagram_latest_status": null,
+      "instagram_latest_source": null
     },
     {
       "date": "2026-12-30",
       "check_status": "ok",
       "broken_count": 0,
       "broken_indices": [],
-      "detail": null
+      "detail": null,
+      "instagram_reference_version": null,
+      "instagram_latest_version": null,
+      "instagram_latest_checked_at": null,
+      "instagram_latest_status": null,
+      "instagram_latest_source": null
     },
     {
       "date": "2026-12-31",
       "check_status": "ok",
       "broken_count": 0,
       "broken_indices": [],
-      "detail": null
+      "detail": null,
+      "instagram_reference_version": "460.0.0.45.74",
+      "instagram_latest_version": "460.0.0.45.74",
+      "instagram_latest_checked_at": "2026-12-31T14:48:25Z",
+      "instagram_latest_status": "ok",
+      "instagram_latest_source": "uptodown"
     },
     {
       "date": "2027-01-01",
       "check_status": "ok",
       "broken_count": 0,
       "broken_indices": [],
-      "detail": null
+      "detail": null,
+      "instagram_reference_version": "460.0.0.45.74",
+      "instagram_latest_version": "461.0.0.2.166",
+      "instagram_latest_checked_at": "2027-01-01T15:14:29Z",
+      "instagram_latest_status": "ok",
+      "instagram_latest_source": "uptodown"
     }
   ]
 }
