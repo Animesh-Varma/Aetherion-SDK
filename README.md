@@ -20,7 +20,7 @@ Aetherion SDK is the Python side of Aetherion: the plugin contract, UI schema an
 
 ## Install and test
 
-The SDK has no runtime dependencies and supports Python 3.8+.
+The SDK has no runtime dependencies and supports Python 3.10+.
 
 ```bash
 python -m pip install aetherion-sdk
