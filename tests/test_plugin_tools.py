@@ -2,12 +2,17 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from aetherion.plugin_tools import (
+    _validate_permissions,
     check_plugin_file,
     check_plugins,
     compile_plugins,
     literal_permissions_from_source,
     main,
+    normalize_action_scopes,
+    normalize_network_domains,
 )
 
 PLUGINS_DIR = Path(__file__).resolve().parents[1] / "examples" / "plugins"
@@ -61,6 +66,104 @@ def test_plugin_tool_cli_check(capsys):
     assert main(["check", str(PLUGINS_DIR)]) == 0
     captured = capsys.readouterr()
     assert "checked 4 plugins" in captured.out
+
+
+def test_network_domains_are_validated_normalized_and_deduplicated():
+    assert normalize_network_domains(
+        ["lfm.xiffy.nl", "WS.Audioscrobbler.com", "api.last.fm", "api.last.fm"]
+    ) == ["lfm.xiffy.nl", "ws.audioscrobbler.com", "api.last.fm"]
+
+    invalid = [
+        "",
+        " ",
+        " example.com",
+        "example.com ",
+        "exa mple.com",
+        "https://example.com",
+        "https://example.com/path",
+        "example.com/path",
+        "example.com:443",
+        "user@example.com",
+        "user:pass@example.com",
+        "*.example.com",
+        "*",
+        ".example.com",
+        "example.com.",
+        "example..com",
+        "-example.com",
+        "example-.com",
+        "exa_mple.com",
+        "localhost",
+        "127.0.0.1",
+    ]
+    for domain in invalid:
+        with pytest.raises(ValueError) as excinfo:
+            normalize_network_domains([domain], field="PLUGIN_PERMISSIONS.network_domains")
+        message = str(excinfo.value)
+        assert "PLUGIN_PERMISSIONS.network_domains" in message
+        assert "hostname" in message or "IP" in message or "empty" in message
+
+
+def test_action_scopes_are_validated_normalized_and_deduplicated():
+    assert normalize_action_scopes(
+        ["PROFILE.READ", "profile.read", "notes.create", "media.read"]
+    ) == ["profile.read", "notes.create", "media.read"]
+    for bad in ("", " notes.read", "notes.read ", "notes.unknown", "notes.create delete"):
+        with pytest.raises(ValueError) as excinfo:
+            normalize_action_scopes([bad], field="PLUGIN_PERMISSIONS.actions")
+        assert "PLUGIN_PERMISSIONS.actions" in str(excinfo.value)
+
+
+def test_validate_permissions_rejects_malformed_domains_and_scopes(tmp_path):
+    valid = {
+        "actions": ["PROFILE.READ", "profile.read"],
+        "network_domains": ["lfm.xiffy.nl", "WS.Audioscrobbler.com"],
+        "storage": False,
+        "secrets": [],
+        "background_work": False,
+    }
+    normalized = _validate_permissions(tmp_path / "ok.py", valid)
+    assert normalized["actions"] == ["profile.read"]
+    assert normalized["network_domains"] == ["lfm.xiffy.nl", "ws.audioscrobbler.com"]
+
+    for bad in (
+        {"network_domains": ["*.example.com"]},
+        {"network_domains": ["https://example.com"]},
+        {"network_domains": ["example.com:443"]},
+        {"network_domains": ["example.com/path"]},
+        {"network_domains": ["user@example.com"]},
+        {"network_domains": ["example.com."]},
+        {"network_domains": [".example.com"]},
+        {"network_domains": [""]},
+        {"network_domains": ["exa mple.com"]},
+        {"actions": ["notes.unknown"]},
+    ):
+        raw = dict(valid)
+        raw.update(bad)
+        with pytest.raises(ValueError) as excinfo:
+            _validate_permissions(tmp_path / "bad.py", raw)
+        assert "PLUGIN_PERMISSIONS" in str(excinfo.value)
+
+
+def test_check_plugin_file_rejects_invalid_network_domain_with_clear_error(tmp_path):
+    plugin = tmp_path / "wildcard.py"
+    plugin.write_text(
+        'PLUGIN_ID = "wildcard"\n'
+        'PLUGIN_TITLE = "Wildcard"\n'
+        'PLUGIN_DESCRIPTION = "Bad domain"\n'
+        'PLUGIN_VERSION = "1.0.0"\n'
+        'PLUGIN_AUTHOR = "Test"\n'
+        'PLUGIN_PERMISSIONS = {"actions": [], "network_domains": ["*.example.com"], '
+        '"storage": False, "secrets": [], "background_work": False}\n'
+        'def build_ui():\n    return {"settings": {}}\n'
+        'def run(sdk, options, log=None):\n    return {"ok": True}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as excinfo:
+        check_plugin_file(plugin)
+    message = str(excinfo.value)
+    assert "PLUGIN_PERMISSIONS.network_domains" in message
+    assert "wildcard" in message
 
 
 def test_check_rejects_non_literal_or_missing_permissions(tmp_path):

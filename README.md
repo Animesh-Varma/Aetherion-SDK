@@ -2,14 +2,14 @@
 
 # AETHERION SDK
 
-**Python SDK, UI schema and plugin contract for Aetherion — an open-source, local-first Instagram client for Android.**
+**Python SDK, UI schema and plugin framework for Aetherion — an open-source, local-first Instagram client for Android.**
 
-![Version](https://img.shields.io/badge/Version-v0.0.1%20Preview-blue?style=flat-square)
-![License: GPL v3](https://img.shields.io/badge/License-GPLv3-green.svg?style=flat-square)
+[![Version](https://img.shields.io/badge/Version-v0.0.1%20Preview-blue?style=flat-square)](https://github.com/Animesh-Varma/Aetherion-SDK/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-green.svg?style=flat-square)](https://github.com/Animesh-Varma/Aetherion-SDK/blob/master/LICENSE)
 
 [Aetherion](https://github.com/Animesh-Varma/Aetherion) · [Aetherion-app](https://github.com/Animesh-Varma/Aetherion-app) · [Aetherion-hub](https://github.com/Animesh-Varma/Aetherion-hub) · [SDK availability](https://animesh-varma.github.io/Aetherion-SDK/)
 
-Aetherion SDK is the Python side of Aetherion: the plugin contract, UI schema and local tooling for checking and compiling plugin bundles. The Android app embeds the same source and runs plugins in its restricted Python runtime.
+Aetherion SDK is the Python side of Aetherion: helpers and local tooling for building, checking and compiling plugins, plus the UI schema helpers they use. A plugin is a standalone Python module with top-level `build_ui()` and `run()` functions and static declared permissions. The Android app embeds the same source and runs plugins in its restricted Python runtime.
 
 > [!NOTE]
 > **Status:** public v0.0.1 (Hedgehog) preview. Not production-ready. Use a test account and a device you control. **Accounts with 2FA are not currently supported.** Plugins run in-process in the app's embedded Python runtime (Chaquopy) under a **restricted Python sandbox** (AST validation + runtime allowlists). That's an in-process restriction, not OS-process isolation.
@@ -54,9 +54,9 @@ JSON-compatible response dictionaries. Action envelopes are built by
 
 ---
 
-## Plugin contract
+## How plugins work
 
-A plugin is a standalone Python module with top-level `build_ui()` and `run()` callables:
+A plugin is a standalone Python module with top-level `build_ui()` and `run()` callables and a static `PLUGIN_PERMISSIONS` declaration:
 
 ```python
 from aetherion.plugins import PluginLogger
@@ -99,8 +99,8 @@ def run(sdk, options, log=None):
 
 | Permission | Meaning |
 |---|---|
-| `actions` | Host actions a plugin may call (for example `profile.read`, `media.read`). |
-| `network_domains` | Exact HTTPS hosts allowed for host-mediated text/JSON reads (no wildcards). |
+| `actions` | Permission scopes that gate host actions (for example `profile.read`, `media.read`, `notes.read`, `notes.create`, `notes.delete`). The host rejects calls not covered by a granted scope; `misc.log_info`/`misc.log_error` are scope-free local-only sanitized logging actions (still foreground-gated). |
+| `network_domains` | Exact lowercase HTTPS hostnames allowed for host-mediated `net.get_json`/`net.get_text` reads, enforced per plugin. No wildcards, schemes, paths, ports, or userinfo; `http` and non-default ports are refused, and redirects are not followed. |
 | `storage` | Whether the plugin may keep non-ephemeral settings and `misc.memory_save`/`memory_retrieve` values. |
 | `secrets` | Field names the host may store encrypted via Android Keystore and mask in the UI. |
 | `background_work` | Explicit permission to run or act outside the foreground; default `false`. |
@@ -110,49 +110,40 @@ Plugins run in-process and can only use the host actions and exact network hosts
 consent snapshot. Notes writes need explicit approval for each run. **Reviewed** means the plugin
 was looked over for safety before listing; it is not a guarantee and does not prevent mistakes or
 negligence by plugin authors or users — always check the permissions a plugin requests and do your
-own diligence. Hub signature/allowlist verification isn't implemented yet.
+own diligence. Hub-owned signing and allowlist verification are not implemented yet; bundle
+SHA-256 is checked against the manifest.
 
 ### Restricted Python sandbox
 
-`aetherion.sandbox` is shared by `plugin_tools` (check/compile) and the app host at install,
-static discovery, load and run:
-
-- **AST validation** allowlists imports (`aetherion.plugins`, `aetherion.ui`, and safe pure
-  stdlib modules such as `json`, `re`, `math`, `time`, `datetime`, `hashlib`, `hmac`,
-  `base64`, `urllib.parse`, `email.utils`, `xml.etree.ElementTree`, `typing`, `collections`,
-  `itertools`, `functools`, `string`, `unicodedata`, `statistics`). It rejects `os`, `sys`,
-  `subprocess`, `socket`, `ssl`, `http`, `urllib.request`, `pathlib`, `io`, `shutil`,
-  `tempfile`, `ctypes`, `importlib`, `builtins`, `pickle`, `marshal`, class definitions,
-  relative imports and wildcard imports.
-- **Restricted names/attributes** reject `eval`, `exec`, `compile`, `open`, `input`,
-  `__import__`, `globals`, `locals`, `vars`, `getattr`, `setattr`, `delattr`, `breakpoint`,
-  `memoryview`, dunder/private attribute access (`_`-prefixed) and format-string attribute
-  traversal (`str.format`/`format_map`).
-- **Runtime allowlist** runs plugins with restricted builtins and a module proxy that exposes
-  only allowlisted public attributes (for example `xml.etree.ElementTree.fromstring` is allowed
-  while the file-reading `parse`/`iterparse` are not). All side effects, storage and network
-  calls have to go through declared SDK/host actions and their scopes.
-
-This raises the bar for plugin code and rejects unsafe files with a clear error, but it's
-in-process Python restriction — **not OS-process isolation**, and not a security guarantee
-beyond the host's declared-action and consent enforcement.
+Plugins run in a restricted in-process Python environment shared by the local plugin tools and the
+Android app. All side effects, storage and network calls go through declared host actions and
+approved hosts. This is not OS-process isolation and is not a security guarantee; the host's
+action, consent and network checks are the enforcement boundary.
 
 ---
 
 ## UI schema
 
 `UIBuilder(...).to_schema()` returns `plugin_title`, `plugin_description` and `settings` field
-dicts. Field classes:
+dicts. The host renders a fixed set of native field types; arbitrary plugin-defined UI widgets are
+not supported yet. Field classes:
 
 - `StringField(label, default="", description="", persistent=False, multiline=False)`
 - `BoolField`, `IntField(min_val, max_val)`, `DropdownField(options)`, `OAuthField`
 - Native pickers: `MusicPickerField`, `LocationPickerField`, `GifPickerField`,
   `StylePickerField(options)` and `AppPickerField` (`app_picker`, persistent list of selected
   package names populated by the host from installed/observed apps, default `[]`).
-- Any field accepts `persistent=True` to keep the user's value across runs; `multiline=True` on
-  `StringField` keeps line breaks in a multi-line editor. Picker selections are ephemeral by
-  default; a non-sensitive GIF idle choice may opt in to persistence as `gif_media_id`/optional
-  `is_sticker` only. Music and location pickers are never persisted.
+
+All fields accept `persistent=True`: persistent values are stored locally per plugin only when
+persistence/storage is allowed, and the host validates stored values before using them. Picker
+values follow the same general rule with a few data-dependent limits:
+
+- Music picker values carry short-lived browse/alacorn session IDs that go stale across runs, so
+  they are ephemeral only.
+- Location picker values carry precise coordinates, so they are ephemeral only.
+- GIF picker values can persist a sanitized `gif_media_id` with an optional `is_sticker` flag when
+  `persistent=True`.
+- App picker values store the selected package names when `persistent=True`.
 
 ```python
 from aetherion.ui import StringField, UIBuilder
@@ -178,28 +169,7 @@ listed in the Aetherion Hub:
 - `profile_viewer.py` — **Profile Viewer**: open an Instagram profile you can view inside the app.
 - `set_note.py` — **Set Note**: compose a Note with text, music, location, GIF, style,
   audience and comments. Note text supports newlines.
-- `euterpe.py` — **Euterpe**: share the currently playing track as a Note, or an idle Note
-  with when you last listened, with optional matched music. Local now-playing is limited to
-  **user-selected music apps** (`music_apps` app picker; default none) and uses the device media
-  session event-driven with no network wait, gated on audible music playback. If no selected app
-  is playing, the **on-by-default** username-only Last.fm fallback reads `lfm.xiffy.nl`: a live
-  now-playing row (no `pubDate`) counts as playing. A recent scrobble (with `pubDate`) is not a
-  playing track — it only updates the stored last-listened time for the idle Note and never
-  updates `playing_text` or attaches music. Lookups are throttled (minimum 8 seconds between
-  requests). When a track is found,
-  `attach_music` (default on) calls `notes.find_music` and attaches the closest match to
-  `notes.create(music=...)`; matching is approximate and may attach an unintended or close match,
-  so it can be disabled for text-only Notes. Idle Notes never attach music. `playing_text`
-  supports `{title}`, `{artist}` and `{album}` (default `Currently listening to {title} — {artist}`).
-  `idle_text` defaults to two lines, `Not listening to anything right now` followed by
-  `Last listened at {last_listened_at}`, and supports `{last_listened_hm}` (`2 hours 15 mins`,
-  `45 mins`), `{last_listened_mins}` (`135 mins`), `{last_listened_at}` (`3 dec 4:54 AM`) and
-  `{last_listened_at_24}` (`3 dec 16:54`); unknown timestamps render `never`. Newlines are
-  preserved. Plugin logs include the track title/artist when a track is found and the selected
-  app package for local now-playing (never usernames or IDs). A cold auto-sync tick with music
-  apps selected does not write an idle Note until playback has been observed or the user runs
-  Update note. Permissions are `media.read`, `notes.create`, `notes.read` (music lookup),
-  `lfm.xiffy.nl`, storage and `background_work: true`.
+- `euterpe.py` — **Euterpe**: demo plugin that shows your current track as a Note, or an idle Note with when you last listened.
 - `notes_test.py` — developer fixture covering Notes parameters.
 
 ### Local plugin tooling
@@ -253,10 +223,21 @@ reports/           daily availability reports (latest, 31-day history, dated Mar
 
 - Early public preview; no production or security guarantees. Plugins run in a restricted
   in-process Python sandbox, not OS-process isolation.
-- The host enforces declared actions, exact network hosts and consent snapshots; the UI and
-  write-approval rules live in Aetherion-app.
-- No Hub signature or allowlist verification yet; **Reviewed** only means the plugin was looked over for safety before listing — it is not a guarantee, so check permissions and do your own diligence.
+- The host enforces declared action scopes, per-plugin exact network hosts and consent snapshots;
+  the UI and write-approval rules live in Aetherion-app.
+- Hub-owned signing and allowlist verification are not implemented yet; bundle SHA-256 is checked
+  against the manifest. **Reviewed** only means the plugin was looked over for safety before
+  listing — it is not a guarantee, so check permissions and do your own diligence.
 - Protocol behaviour and platform rules can change. Use test accounts and devices you control.
+
+---
+
+## Reporting vulnerabilities
+
+If you find a security vulnerability, please email **animesh_varma@protonmail.com** privately
+instead of opening a public issue, and see [SECURITY.md](SECURITY.md) for the disclosure
+guidelines. Please don't include real credentials, session data, or private account details in
+your report. This is a volunteer project, so responses are best-effort and there is no bug bounty.
 
 ---
 
